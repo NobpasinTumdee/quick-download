@@ -28,6 +28,7 @@ type Config struct {
 	DownloadDir       string // where finished files land
 	TempDir           string // where .part files live while downloading
 	LogDir            string // rotating-ish plain log files
+	PrivateDir        string // short-lived secrets (cookies.txt); "" = LogDir\private
 	MaxChunks         int    // upper bound of parallel connections per file
 	MinChunkSize      int64  // do not split below this size
 	MaxConcurrentJobs int    // how many files download at the same time
@@ -78,11 +79,50 @@ func Load() *Config {
 	return c
 }
 
+// ForHost builds the configuration of the v2 Native Messaging host. Unlike
+// Load it creates nothing in the download folder: v2 writes only into folders
+// the user approved, and keeps its own state under base.
+func ForHost(base, downloadDir string) *Config {
+	c := &Config{
+		Host:              "127.0.0.1",
+		MaxChunks:         8,
+		MinChunkSize:      1 << 20,
+		MaxConcurrentJobs: 3,
+		MaxRetries:        4,
+		UserAgent:         "QuickDownload/" + Version,
+		DownloadDir:       downloadDir,
+		LogDir:            filepath.Join(base, "logs"),
+		PrivateDir:        filepath.Join(base, "private"),
+	}
+	c.TempDir = filepath.Join(downloadDir, ".qd-parts")
+	if v := os.Getenv("QD_CHUNKS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			c.MaxChunks = clamp(n, 1, 16)
+		}
+	}
+	if v := os.Getenv("QD_JOBS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			c.MaxConcurrentJobs = clamp(n, 1, 10)
+		}
+	}
+	_ = os.MkdirAll(c.LogDir, 0o755)
+	_ = os.MkdirAll(c.PrivateDir, 0o700)
+	return c
+}
+
 // Addr is the listen address of the local server.
 func (c *Config) Addr() string { return fmt.Sprintf("%s:%d", c.Host, c.Port) }
 
 // BaseURL is what the GUI and the host process talk to.
 func (c *Config) BaseURL() string { return fmt.Sprintf("http://127.0.0.1:%d", c.Port) }
+
+// PrivateDirOrDefault is where cookie files are written.
+func (c *Config) PrivateDirOrDefault() string {
+	if c.PrivateDir != "" {
+		return c.PrivateDir
+	}
+	return filepath.Join(c.LogDir, "private")
+}
 
 // OpenLog opens (append mode) a log file for the given role: "host" or "daemon".
 // The native messaging host MUST NOT write anything to stdout that is not a

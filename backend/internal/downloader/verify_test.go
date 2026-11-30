@@ -723,7 +723,7 @@ func TestYtDlpForcesUTF8Output(t *testing.T) {
 	cfg := testConfig(t)
 	mgr := NewManager(cfg, nil)
 	job := &Job{ID: "e", URL: "https://www.youtube.com/watch?v=abc", dir: cfg.DownloadDir}
-	args := mgr.ytDlpArgs(job, cfg.Tools())
+	args := mgr.ytDlpArgs(job, cfg.Tools(), "")
 
 	for i, a := range args {
 		if a == "--encoding" && i+1 < len(args) && args[i+1] == "utf-8" {

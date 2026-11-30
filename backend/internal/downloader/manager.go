@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/quick-download/backend/internal/config"
@@ -34,6 +35,43 @@ type Manager struct {
 	order []string // insertion order, newest last
 
 	queue chan *Job
+
+	// journal persists jobs for resume (nil in v1: nothing is persisted).
+	journal Journal
+	// stopping is set by Shutdown so that aborted jobs are recorded as
+	// interrupted, keeping their partial data, rather than as cancelled.
+	stopping atomic.Bool
+	// running counts jobs inside execute, so shutdown can wait for them to
+	// finish recording their state.
+	running atomic.Int32
+}
+
+// Busy reports whether any job is queued or in progress. The host stays up
+// while this is true and exits after a quiet period otherwise.
+func (m *Manager) Busy() bool {
+	if m.running.Load() > 0 {
+		return true
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, j := range m.jobs {
+		if j.State() == StateQueued {
+			return true
+		}
+	}
+	return false
+}
+
+// Settled waits until no job is inside execute any more, or timeout passes.
+func (m *Manager) Settled(timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for m.running.Load() > 0 {
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	return true
 }
 
 // NewManager builds a manager with a connection-pooled HTTP client.
@@ -94,8 +132,14 @@ func (m *Manager) worker(ctx context.Context, id int) {
 			if job.State() == StateCanceled {
 				continue
 			}
+			if m.stopping.Load() {
+				continue // stays queued in the journal; resumes next time
+			}
 			log.Printf("worker %d: starting %s", id, job.URL)
+			m.running.Add(1)
 			m.execute(ctx, job)
+			m.persist(job)
+			m.running.Add(-1)
 			m.Broadcast()
 		}
 	}
@@ -140,6 +184,12 @@ func (m *Manager) Enqueue(req Request) (*Job, error) {
 		job.filename = placeholderName(u, job.title)
 	}
 
+	m.schedule(job)
+	return job, nil
+}
+
+// schedule registers a job, records it and hands it to the worker pool.
+func (m *Manager) schedule(job *Job) {
 	m.mu.Lock()
 	m.jobs[job.ID] = job
 	m.order = append(m.order, job.ID)
@@ -150,8 +200,8 @@ func (m *Manager) Enqueue(req Request) (*Job, error) {
 	default:
 		job.fail(errors.New("queue is full"))
 	}
+	m.persist(job)
 	m.Broadcast()
-	return job, nil
 }
 
 // Get returns a job by id.
@@ -169,6 +219,7 @@ func (m *Manager) Cancel(id string) bool {
 		return false
 	}
 	j.Cancel()
+	m.persist(j)
 	m.Broadcast()
 	return true
 }
@@ -194,6 +245,9 @@ func (m *Manager) ClearFinished() int {
 		switch m.jobs[id].State() {
 		case StateCompleted, StateFailed, StateCanceled:
 			delete(m.jobs, id)
+			if m.journal != nil {
+				m.journal.Forget(id)
+			}
 			removed++
 		default:
 			kept = append(kept, id)

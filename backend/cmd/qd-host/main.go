@@ -1,0 +1,180 @@
+// Command qd-host is the v2 Native Messaging host. The browser starts it when
+// the extension calls connectNative and it talks over stdin/stdout only: there
+// is no listening socket and nothing keeps running once it has exited.
+//
+// Lifecycle, as measured by the spike (docs/PROGRESS.md, "Phase 1 spike"):
+//
+//   - The browser starts the host through cmd.exe, outside any job object,
+//     and never kills it. When the port closes - the extension disconnects,
+//     its worker stops, or the browser exits or crashes - the host only sees
+//     EOF on stdin. Exiting is therefore entirely the host's job.
+//   - A child the host started survives the host unless something ties them
+//     together, so the host puts itself in a kill-on-close job object first.
+//
+// So: on EOF the host stops every job as "interrupted" (partial data kept),
+// lets the journal record that, and exits. On next start the extension sees
+// those jobs in the hello reply and can resume them with fresh cookies.
+// While connected, the host also exits by itself after idleExit with no job
+// and no message, so an idle browser does not keep a process around.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/quick-download/backend/internal/config"
+	"github.com/quick-download/backend/internal/cookiefile"
+	"github.com/quick-download/backend/internal/downloader"
+	"github.com/quick-download/backend/internal/journal"
+	"github.com/quick-download/backend/internal/nativemsg"
+	"github.com/quick-download/backend/internal/procjob"
+	"github.com/quick-download/backend/internal/saveroots"
+)
+
+// expectedOrigin is set at build time (-ldflags "-X main.expectedOrigin=...")
+// to the extension's own origin. The browser already enforces allowed_origins
+// in the host manifest; this is a second check in case the manifest is edited.
+var expectedOrigin = ""
+
+const (
+	idleExit      = 10 * time.Minute
+	settleTimeout = 10 * time.Second
+	// lockWait must exceed settleTimeout: a restarted browser can start a new
+	// host while the previous one is still recording its jobs.
+	lockWait = 15 * time.Second
+)
+
+func main() {
+	flag.Parse() // Chrome passes the caller origin and --parent-window=N
+	os.Exit(run(os.Stdin, os.Stdout, flag.Args()))
+}
+
+func run(stdin io.Reader, stdout io.Writer, args []string) int {
+	out := nativemsg.NewWriter(stdout)
+
+	base := stateDir()
+	if err := os.MkdirAll(base, 0o700); err != nil {
+		fatal(out, "cannot create state folder: "+err.Error())
+		return 1
+	}
+	cfgLog := filepath.Join(base, "logs")
+	_ = os.MkdirAll(cfgLog, 0o755)
+	if f, err := os.OpenFile(filepath.Join(cfgLog, "host.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
+		log.SetOutput(f)
+		defer f.Close()
+	} else {
+		log.SetOutput(io.Discard) // stdout is the protocol; never log there
+	}
+	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
+
+	origin := ""
+	if len(args) > 0 {
+		origin = args[0]
+	}
+	log.Printf("start pid=%d origin=%q version=%s", os.Getpid(), origin, config.Version)
+	if expectedOrigin != "" && origin != expectedOrigin {
+		log.Printf("refusing caller %q", origin)
+		fatal(out, "this host only serves the Quick Download extension")
+		return 1
+	}
+
+	if err := procjob.KillChildrenWithMe(); err != nil {
+		// Not fatal: downloads still work, children are killed explicitly.
+		log.Printf("job object: %v", err)
+	}
+
+	lock, err := acquireLock(filepath.Join(base, "host.lock"), lockWait)
+	if err != nil {
+		log.Printf("lock: %v", err)
+		fatal(out, err.Error())
+		return 1
+	}
+	defer lock.Close()
+
+	roots, err := saveroots.Load(filepath.Join(base, "roots.json"), defaultRoot())
+	if err != nil {
+		fatal(out, "cannot read approved folders: "+err.Error())
+		return 1
+	}
+	cfg := config.ForHost(base, roots.Default())
+	if n := cookiefile.Sweep(cfg.PrivateDir); n > 0 {
+		log.Printf("removed %d cookie file(s) left by a crashed session", n)
+	}
+	jr, err := journal.Open(filepath.Join(base, "jobs.jsonl"))
+	if err != nil {
+		fatal(out, "cannot open job journal: "+err.Error())
+		return 1
+	}
+	defer jr.Close()
+
+	sess := &session{cfg: cfg, journal: jr, roots: roots, out: out, lastActivity: time.Now()}
+	mgr := downloader.NewManager(cfg, sess)
+	mgr.SetJournal(jr)
+	sess.mgr = mgr
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go mgr.Run(ctx)
+
+	reason := serve(stdin, sess, idleExit)
+	log.Printf("stopping: %s", reason)
+	mgr.Shutdown()
+	if !mgr.Settled(settleTimeout) {
+		log.Printf("jobs did not settle within %s", settleTimeout)
+	}
+	cancel()
+	log.Printf("exit")
+	return 0
+}
+
+// serve answers messages until the port closes or the host has been idle.
+func serve(stdin io.Reader, sess *session, idle time.Duration) string {
+	in := nativemsg.NewReader(stdin)
+	msgs := make(chan []byte)
+	done := make(chan error, 1)
+	go func() {
+		for {
+			raw, err := in.ReadRaw()
+			if err != nil {
+				done <- err
+				return
+			}
+			msgs <- raw
+		}
+	}()
+
+	tick := time.NewTicker(idle / 20)
+	defer tick.Stop()
+	for {
+		select {
+		case raw := <-msgs:
+			if err := sess.out.Write(sess.handle(raw)); err != nil {
+				log.Printf("reply: %v", err)
+			}
+		case err := <-done:
+			if errors.Is(err, io.EOF) {
+				return "port closed"
+			}
+			return "read error: " + err.Error()
+		case <-tick.C:
+			if sess.mgr.Busy() {
+				sess.touch()
+			} else if sess.idleFor() >= idle {
+				_ = sess.out.Write(event{V: protocolVersion, Type: "event", Event: "bye",
+					Data: map[string]string{"reason": "idle"}})
+				return fmt.Sprintf("idle for %s", idle)
+			}
+		}
+	}
+}
+
+func fatal(out *nativemsg.Writer, msg string) {
+	_ = out.Write(event{V: protocolVersion, Type: "event", Event: "fatal", Data: map[string]string{"error": msg}})
+}

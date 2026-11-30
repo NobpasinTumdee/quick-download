@@ -77,7 +77,7 @@ func TestQualityReachesTheCommandLine(t *testing.T) {
 		dir: dir,
 		req: Request{Quality: "720p"},
 	}
-	joined := strings.Join(mgr.ytDlpArgs(job, tools), " ")
+	joined := strings.Join(mgr.ytDlpArgs(job, tools, ""), " ")
 	if !strings.Contains(joined, "bv*[height<=720]+ba/b") {
 		t.Errorf("720p selector missing from args:\n%s", joined)
 	}
@@ -221,7 +221,7 @@ func TestCookiePolicy(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			job := &Job{ID: "c", URL: tc.url, dir: dir, req: tc.req}
-			joined := strings.Join(mgr.ytDlpArgs(job, tools), " ")
+			joined := strings.Join(mgr.ytDlpArgs(job, tools, ""), " ")
 
 			if got := strings.Contains(joined, "Cookie:SID=abc"); got != tc.wantCookie {
 				t.Errorf("cookie present = %v, want %v\n%s", got, tc.wantCookie, joined)

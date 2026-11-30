@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "QD lifecycle spike",
+  "version": "0.0.1",
+  "description": "Throwaway: records how connectNative affects service worker and host lifetime.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArxiw4HQ3tIq5spCZc8dV+Goax8CyDp4MJhAlxqA6L5GVCe92tX2UpovmD6pZGkMkxui6f6fzDXEdWWZyix9JWgKjT2Em+LkpBz01mBNmV1KBBStLLVli9JANgTfaSozZ6aMLOPa1S68prPTm9qsQoSSVpRe04abLkQlhpkxruYlEMsh0kSe0mRfGZLOuIsEml3EAwEFUYCcc3wUyu8bHye7bvXOZBVsdsM45540iZ6nzrZujuikWFkM61p54HHQ6/d3qls7ZAY1S5/W9IIkbBg7Yuxnb9OlM50NRe+IRrV36Yan4m4M3oOCXOXOC4z0LFOXNGB/x9gICGCgIeuApiQIDAQAB",
+  "permissions": ["nativeMessaging"],
+  "background": { "service_worker": "sw.js" }
+}

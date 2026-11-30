@@ -599,7 +599,7 @@ func TestBrowserHeadersOnlyForNonYouTube(t *testing.T) {
 
 	t.Run("youtube sends none of them", func(t *testing.T) {
 		job := &Job{ID: "y", URL: "https://www.youtube.com/watch?v=abc&list=RDabc", req: reqNoCookie}
-		args := strings.Join(mgr.ytDlpArgs(job, tools), " ")
+		args := strings.Join(mgr.ytDlpArgs(job, tools, ""), " ")
 		for _, forbidden := range []string{"--user-agent", "--referer", "--add-header", "secret"} {
 			if strings.Contains(args, forbidden) {
 				t.Errorf("YouTube args must not contain %q:\n%s", forbidden, args)
@@ -616,7 +616,7 @@ func TestBrowserHeadersOnlyForNonYouTube(t *testing.T) {
 
 	t.Run("other sites still get all three", func(t *testing.T) {
 		job := &Job{ID: "o", URL: "https://cdn.example.com/live/master.m3u8", req: req}
-		args := mgr.ytDlpArgs(job, tools)
+		args := mgr.ytDlpArgs(job, tools, "")
 		joined := strings.Join(args, " ")
 		for _, required := range []string{"--user-agent", "--referer", "--add-header"} {
 			if !strings.Contains(joined, required) {
@@ -630,7 +630,7 @@ func TestBrowserHeadersOnlyForNonYouTube(t *testing.T) {
 
 	t.Run("resilience flags are always present", func(t *testing.T) {
 		job := &Job{ID: "f", URL: "https://www.youtube.com/watch?v=abc", req: req}
-		joined := strings.Join(mgr.ytDlpArgs(job, tools), " ")
+		joined := strings.Join(mgr.ytDlpArgs(job, tools, ""), " ")
 		for _, required := range []string{"--ignore-errors", "--extractor-args youtubetab:skip=authcheck"} {
 			if !strings.Contains(joined, required) {
 				t.Errorf("expected %q in args:\n%s", required, joined)

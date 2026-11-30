@@ -1,0 +1,268 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/quick-download/backend/internal/config"
+	"github.com/quick-download/backend/internal/cookiefile"
+	"github.com/quick-download/backend/internal/downloader"
+	"github.com/quick-download/backend/internal/journal"
+	"github.com/quick-download/backend/internal/nativemsg"
+	"github.com/quick-download/backend/internal/saveroots"
+)
+
+// protocolVersion is bumped on any incompatible change to the messages below.
+const protocolVersion = 1
+
+// message is every request the extension can send. Fields unused by a given
+// type are simply empty.
+//
+//	{"v":1,"id":"7","type":"enqueue","request":{...}}
+type message struct {
+	V          int                 `json:"v"`
+	ID         string              `json:"id"`
+	Type       string              `json:"type"`
+	Request    *downloader.Request `json:"request,omitempty"`
+	JobID      string              `json:"jobId,omitempty"`
+	Path       string              `json:"path,omitempty"`
+	Cookies    []cookiefile.Cookie `json:"cookies,omitempty"`
+	ExtVersion string              `json:"extVersion,omitempty"`
+}
+
+// reply answers exactly one message, echoing its id.
+type reply struct {
+	V     int    `json:"v"`
+	ID    string `json:"id,omitempty"`
+	Type  string `json:"type"` // "result"
+	OK    bool   `json:"ok"`
+	Error string `json:"error,omitempty"`
+	Data  any    `json:"data,omitempty"`
+}
+
+// event is pushed without being asked for: job snapshots.
+type event struct {
+	V     int    `json:"v"`
+	Type  string `json:"type"` // "event"
+	Event string `json:"event"`
+	Data  any    `json:"data"`
+}
+
+// session is one connected extension: the port, the engine and the state.
+type session struct {
+	cfg     *config.Config
+	mgr     *downloader.Manager
+	journal *journal.Journal
+	roots   *saveroots.Roots
+	out     *nativemsg.Writer
+
+	mu           sync.Mutex
+	lastActivity time.Time
+}
+
+func (s *session) touch() {
+	s.mu.Lock()
+	s.lastActivity = time.Now()
+	s.mu.Unlock()
+}
+
+func (s *session) idleFor() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return time.Since(s.lastActivity)
+}
+
+// Publish satisfies downloader.EventSink: every snapshot goes to the port.
+func (s *session) Publish(v any) {
+	payload, ok := v.(map[string]any)
+	if !ok {
+		return
+	}
+	jobs, _ := payload["jobs"].([]downloader.JobSnapshot)
+	err := s.out.Write(event{V: protocolVersion, Type: "event", Event: "snapshot", Data: map[string]any{"jobs": jobs}})
+	if errors.Is(err, nativemsg.ErrMessageTooLarge) {
+		// Chrome caps host->browser messages at 1 MiB. Per-connection detail
+		// is the bulky part and the least important; drop it and retry.
+		for i := range jobs {
+			jobs[i].Chunks = nil
+		}
+		err = s.out.Write(event{V: protocolVersion, Type: "event", Event: "snapshot", Data: map[string]any{"jobs": jobs, "trimmed": true}})
+	}
+	if err != nil {
+		log.Printf("publish: %v", err)
+	}
+}
+
+// handle runs one request and always produces exactly one reply.
+func (s *session) handle(raw []byte) (r reply) {
+	s.touch()
+	var msg message
+	if err := json.Unmarshal(raw, &msg); err != nil {
+		return reply{V: protocolVersion, Type: "result", Error: "malformed message: " + err.Error()}
+	}
+	r = reply{V: protocolVersion, ID: msg.ID, Type: "result"}
+	defer func() {
+		if p := recover(); p != nil {
+			log.Printf("panic handling %q: %v", msg.Type, p)
+			r.OK, r.Data, r.Error = false, nil, fmt.Sprintf("internal error: %v", p)
+		}
+	}()
+	if msg.V != protocolVersion {
+		r.Error = fmt.Sprintf("protocol version %d not supported (host speaks %d)", msg.V, protocolVersion)
+		return r
+	}
+
+	data, err := s.dispatch(msg)
+	if err != nil {
+		r.Error = err.Error()
+		return r
+	}
+	r.OK, r.Data = true, data
+	return r
+}
+
+func (s *session) dispatch(msg message) (any, error) {
+	switch msg.Type {
+	case "hello":
+		tools := s.cfg.Tools()
+		return map[string]any{
+			"hostVersion": config.Version,
+			"protocol":    protocolVersion,
+			"toolsReady":  tools.Ready(),
+			"tools":       tools,
+			"roots":       s.roots.List(),
+			"defaultRoot": s.roots.Default(),
+			"unfinished":  s.journal.Unfinished(),
+		}, nil
+
+	case "list":
+		return map[string]any{"jobs": s.mgr.Snapshot()}, nil
+
+	case "enqueue":
+		if msg.Request == nil {
+			return nil, errors.New("missing request")
+		}
+		req := *msg.Request
+		dir, err := s.roots.Resolve(req.SavePath)
+		if err != nil {
+			return nil, err
+		}
+		req.SavePath = dir
+		job, err := s.mgr.Enqueue(req)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"jobId": job.ID}, nil
+
+	case "cancel":
+		if !s.mgr.Cancel(msg.JobID) {
+			return nil, errors.New("no such job")
+		}
+		return nil, nil
+
+	case "retry":
+		job, err := s.mgr.Retry(msg.JobID)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"jobId": job.ID}, nil
+
+	case "clear":
+		return map[string]any{"removed": s.mgr.ClearFinished()}, nil
+
+	case "reveal":
+		job, ok := s.mgr.Get(msg.JobID)
+		if !ok {
+			return nil, errors.New("no such job")
+		}
+		path := job.Snapshot().Path
+		if path == "" {
+			return nil, errors.New("file not written yet")
+		}
+		// explorer.exe exits with code 1 even on success; only a start failure counts.
+		return nil, exec.Command("explorer.exe", "/select,"+filepath.Clean(path)).Start()
+
+	case "resume":
+		return s.resume(msg)
+
+	case "discard":
+		return nil, s.discard(msg.JobID)
+
+	case "roots.list":
+		return map[string]any{"roots": s.roots.List(), "defaultRoot": s.roots.Default()}, nil
+
+	case "roots.add":
+		if err := s.roots.Add(msg.Path); err != nil {
+			return nil, err
+		}
+		return map[string]any{"roots": s.roots.List()}, nil
+
+	case "roots.remove":
+		if err := s.roots.Remove(msg.Path); err != nil {
+			return nil, err
+		}
+		return map[string]any{"roots": s.roots.List()}, nil
+
+	case "tools.status":
+		tools := s.cfg.Tools()
+		return map[string]any{"ready": tools.Ready(), "tools": tools}, nil
+
+	default:
+		return nil, fmt.Errorf("unknown message type %q", msg.Type)
+	}
+}
+
+// resume restarts an unfinished job from the journal. The extension supplies
+// fresh cookies, because none were ever written to disk. The folder is checked
+// again: an approval withdrawn since the last session must stick.
+func (s *session) resume(msg message) (any, error) {
+	rec, ok := s.unfinished(msg.JobID)
+	if !ok {
+		return nil, errors.New("no unfinished job with that id")
+	}
+	dir, err := s.roots.Resolve(rec.Dir)
+	if err != nil {
+		return nil, err
+	}
+	req := rec.Request
+	req.Cookies = msg.Cookies
+	req.SavePath = dir
+	job, err := s.mgr.Restore(rec, dir, req)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"jobId": job.ID}, nil
+}
+
+// discard abandons an unfinished job and deletes the chunked engine's parts.
+func (s *session) discard(id string) error {
+	rec, ok := s.unfinished(id)
+	if !ok {
+		return errors.New("no unfinished job with that id")
+	}
+	if _, active := s.mgr.Get(id); active {
+		return errors.New("job is running; cancel it instead")
+	}
+	parts, _ := filepath.Glob(filepath.Join(rec.Dir, ".qd-parts", rec.ID+".part*"))
+	for _, p := range parts {
+		_ = os.Remove(p)
+	}
+	s.journal.Forget(id)
+	return nil
+}
+
+func (s *session) unfinished(id string) (downloader.JobRecord, bool) {
+	for _, r := range s.journal.Unfinished() {
+		if r.ID == id {
+			return r, true
+		}
+	}
+	return downloader.JobRecord{}, false
+}

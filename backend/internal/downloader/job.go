@@ -7,6 +7,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/quick-download/backend/internal/cookiefile"
 )
 
 // State is the lifecycle of a download.
@@ -20,14 +22,27 @@ const (
 	StateCompleted   State = "completed"
 	StateFailed      State = "failed"
 	StateCanceled    State = "canceled"
+	// StateInterrupted is a job stopped because the host shut down (the browser
+	// closed). Unlike a cancel, its partial data is kept so it can resume.
+	StateInterrupted State = "interrupted"
 )
+
+// Terminal reports whether a job in this state is finished for good.
+func (s State) Terminal() bool {
+	return s == StateCompleted || s == StateFailed || s == StateCanceled
+}
 
 // Request is what the extension (or the GUI) asks us to download.
 type Request struct {
 	URL      string `json:"url"`
 	Filename string `json:"filename,omitempty"`
 	Referrer string `json:"referrer,omitempty"`
-	Cookie   string `json:"cookie,omitempty"`
+	// Cookie is a ready-made Cookie header (the v1 extension sends this).
+	Cookie string `json:"cookie,omitempty"`
+	// Cookies are structured browser cookies (v2). They win over Cookie: the
+	// HTTP engine matches them per request and yt-dlp receives them as a
+	// private cookies.txt instead of on its command line.
+	Cookies []cookiefile.Cookie `json:"cookies,omitempty"`
 	// Kind is the extension's classification hint ("hls", "dash", "site",
 	// "direct"). It wins over our own guess because the extension saw the
 	// live Content-Type that the URL alone does not reveal.
@@ -81,15 +96,22 @@ type Job struct {
 	// outputs is every path yt-dlp announced during the run, in order. The last
 	// one is usually the file, but when it is not, the earlier names are the
 	// best clue we have about what to look for on disk.
-	outputs    []string
-	mime       string
-	speed      float64 // bytes/sec, exponentially smoothed
-	createdAt  time.Time
-	startedAt  time.Time
-	finishedAt time.Time
-	chunks     []*Chunk
-	req        Request
-	cancel     context.CancelFunc
+	outputs []string
+	mime    string
+	// etag/lastModified identify the remote file version the .part files
+	// belong to. resume is set on a job restored from the journal: if the
+	// server now reports a different version, the old parts are discarded
+	// instead of being stitched onto new bytes.
+	etag         string
+	lastModified string
+	resume       *JobRecord
+	speed        float64 // bytes/sec, exponentially smoothed
+	createdAt    time.Time
+	startedAt    time.Time
+	finishedAt   time.Time
+	chunks       []*Chunk
+	req          Request
+	cancel       context.CancelFunc
 
 	// Engine dispatch and streaming metadata.
 	engine string // EngineHTTP or EngineYtDlp
@@ -353,6 +375,25 @@ func (j *Job) Cancel() {
 	}
 	// CommandContext kills the child on ctx cancel, but only the child: yt-dlp
 	// spawns ffmpeg, so we take out the whole tree explicitly.
+	if proc != nil {
+		_ = killProcessTree(proc)
+	}
+}
+
+// interrupt stops the job because the host is shutting down. It aborts the
+// same way Cancel does, but the job keeps a resumable state and its partial
+// data.
+func (j *Job) interrupt() {
+	j.mu.Lock()
+	fn := j.cancel
+	proc := j.externalProc
+	if !j.state.Terminal() {
+		j.state = StateInterrupted
+	}
+	j.mu.Unlock()
+	if fn != nil {
+		fn()
+	}
 	if proc != nil {
 		_ = killProcessTree(proc)
 	}

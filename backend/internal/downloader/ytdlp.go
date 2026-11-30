@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/quick-download/backend/internal/config"
+	"github.com/quick-download/backend/internal/cookiefile"
 )
 
 // ---------------------------------------------------------------------------
@@ -56,7 +57,23 @@ func (m *Manager) runYtDlp(ctx context.Context, job *Job, kind Kind) error {
 			kind, exeSuffix(), firstDir(tools.SearchedIn))
 	}
 
-	args := m.ytDlpArgs(job, tools)
+	// Structured cookies travel as a private, short-lived cookies.txt. The
+	// deferred cleanup runs however this function ends - success, failure,
+	// cancellation or a panic unwinding into execute's recover.
+	job.mu.RLock()
+	cookies := job.req.Cookies
+	job.mu.RUnlock()
+	cookieFile := ""
+	if len(cookies) > 0 {
+		path, cleanup, err := cookiefile.Write(m.cfg.PrivateDirOrDefault(), cookies)
+		if err != nil {
+			return fmt.Errorf("cannot prepare cookies for yt-dlp: %w", err)
+		}
+		defer cleanup()
+		cookieFile = path
+	}
+
+	args := m.ytDlpArgs(job, tools, cookieFile)
 	cmd := exec.CommandContext(ctx, tools.YtDlp.Path, args...)
 	cmd.Dir = job.Dir()
 
@@ -625,7 +642,9 @@ func phantomError(tail *ringBuffer, detail string) error {
 }
 
 // ytDlpArgs builds the command line.
-func (m *Manager) ytDlpArgs(job *Job, tools config.Tools) []string {
+//
+// cookieFile is the private cookies.txt written for this run, or "".
+func (m *Manager) ytDlpArgs(job *Job, tools config.Tools, cookieFile string) []string {
 	job.mu.RLock()
 	req := job.req
 	job.mu.RUnlock()
@@ -708,14 +727,20 @@ func (m *Manager) ytDlpArgs(job *Job, tools config.Tools) []string {
 	// The three headers travel together or not at all. A session cookie is bound
 	// to the client that minted it, so pairing one with a mismatched User-Agent
 	// is itself a bot signal.
-	if req.Cookie != "" || sendBrowserIdentity(target) {
+	//
+	// A cookie file (v2) wins over the v1 header: it carries domains, and it
+	// keeps the session off the command line, where any process of the same
+	// user could read it.
+	if cookieFile != "" || req.Cookie != "" || sendBrowserIdentity(target) {
 		if req.UserAgent != "" {
 			args = append(args, "--user-agent", req.UserAgent)
 		}
 		if req.Referrer != "" {
 			args = append(args, "--referer", req.Referrer)
 		}
-		if req.Cookie != "" {
+		if cookieFile != "" {
+			args = append(args, "--cookies", cookieFile)
+		} else if req.Cookie != "" {
 			// One header for every request yt-dlp makes for this job.
 			args = append(args, "--add-header", "Cookie:"+req.Cookie)
 		}

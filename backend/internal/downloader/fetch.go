@@ -17,6 +17,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/quick-download/backend/internal/cookiefile"
 )
 
 // execute drives one job from probe to finished file.
@@ -47,6 +49,12 @@ func (m *Manager) execute(parent context.Context, job *Job) {
 		m.Broadcast()
 
 		if err := m.runYtDlp(ctx, job, kind); err != nil {
+			if m.stopping.Load() {
+				// yt-dlp keeps its own .part file and resumes it when rerun
+				// with the same output name.
+				job.setState(StateInterrupted)
+				return
+			}
 			if ctx.Err() != nil || job.State() == StateCanceled {
 				job.setState(StateCanceled)
 				return
@@ -71,10 +79,14 @@ func (m *Manager) execute(parent context.Context, job *Job) {
 		return
 	}
 
+	m.discardStaleParts(job, info)
+
 	job.mu.Lock()
 	job.size = info.size
 	job.resumable = info.resumable
 	job.mime = info.mime
+	job.etag = info.etag
+	job.lastModified = info.lastModified
 	if job.filename == "" {
 		job.filename = info.filename
 	}
@@ -95,6 +107,7 @@ func (m *Manager) execute(parent context.Context, job *Job) {
 	parallel := info.resumable && info.size >= m.cfg.MinChunkSize*2
 
 	job.setState(StateDownloading)
+	m.persist(job)
 	m.Broadcast()
 
 	if parallel {
@@ -104,6 +117,16 @@ func (m *Manager) execute(parent context.Context, job *Job) {
 	}
 
 	if err != nil {
+		if m.stopping.Load() {
+			job.setState(StateInterrupted)
+			if !parallel {
+				// A single stream writes straight into the final file and
+				// cannot resume; left behind, it would also push the next
+				// attempt to "name (1).ext".
+				_ = os.Remove(finalPath)
+			}
+			return
+		}
 		if ctx.Err() != nil || job.State() == StateCanceled {
 			job.setState(StateCanceled)
 			m.cleanupParts(job)
@@ -123,10 +146,12 @@ func (m *Manager) execute(parent context.Context, job *Job) {
 // ---------------------------------------------------------------------------
 
 type probeInfo struct {
-	size      int64
-	resumable bool
-	filename  string
-	mime      string
+	size         int64
+	resumable    bool
+	filename     string
+	mime         string
+	etag         string
+	lastModified string
 }
 
 // probe discovers the size, the range support and the target file name.
@@ -198,6 +223,8 @@ func readProbeHeaders(resp *http.Response, rawURL string) probeInfo {
 	info.resumable = strings.Contains(strings.ToLower(resp.Header.Get("Accept-Ranges")), "bytes")
 	info.mime = strings.TrimSpace(strings.Split(resp.Header.Get("Content-Type"), ";")[0])
 	info.filename = filenameFrom(resp, rawURL, info.mime)
+	info.etag = resp.Header.Get("ETag")
+	info.lastModified = resp.Header.Get("Last-Modified")
 	return info
 }
 
@@ -530,7 +557,11 @@ func (m *Manager) newRequest(ctx context.Context, method string, job *Job) (*htt
 	if r.Referrer != "" {
 		req.Header.Set("Referer", r.Referrer)
 	}
-	if r.Cookie != "" {
+	if len(r.Cookies) > 0 {
+		if h := cookiefile.HeaderFor(job.URL, r.Cookies); h != "" {
+			req.Header.Set("Cookie", h)
+		}
+	} else if r.Cookie != "" {
 		req.Header.Set("Cookie", r.Cookie)
 	}
 	return req, nil
