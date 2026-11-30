@@ -414,6 +414,27 @@
   "errDrm": {
     "message": "DRM-protected – cannot be downloaded"
   },
+  "phase_starting": {
+    "message": "Starting…"
+  },
+  "phase_preparing": {
+    "message": "Preparing (first YouTube download fetches a helper once)…"
+  },
+  "phase_downloading": {
+    "message": "Downloading"
+  },
+  "phase_segments": {
+    "message": "Downloading segments"
+  },
+  "phase_streamComplete": {
+    "message": "Stream complete"
+  },
+  "phase_merging": {
+    "message": "Merging video and audio"
+  },
+  "errLive": {
+    "message": "Live stream – save it after the broadcast ends"
+  },
   "btnDrm": {
     "message": "DRM"
   },
@@ -458,6 +479,57 @@
   },
   "settingsUpdates": {
     "message": "Updates"
+  },
+  "settingsExperimental": {
+    "message": "Experimental"
+  },
+  "settingMse": {
+    "message": "Player recorder: when nothing else works, record what the video player buffers while you play it"
+  },
+  "mseTitle": {
+    "message": "Player recorder (experimental)"
+  },
+  "mseHelp": {
+    "message": "Record reloads this tab. Then play the video from the start to the end; only what the player loads is recorded."
+  },
+  "mseRecord": {
+    "message": "Record this tab"
+  },
+  "mseSave": {
+    "message": "Save recording"
+  },
+  "mseStop": {
+    "message": "Stop"
+  },
+  "mseWaiting": {
+    "message": "Waiting for the player…"
+  },
+  "mseRecording": {
+    "message": "Recording: $1 track(s), $2 MB"
+  },
+  "mseFull": {
+    "message": "limit reached (1.5 GB)"
+  },
+  "mseOtherTab": {
+    "message": "Recording another tab"
+  },
+  "mseSaving": {
+    "message": "Saving…"
+  },
+  "mseSaved": {
+    "message": "Saved: see Downloads"
+  },
+  "mseNothing": {
+    "message": "Nothing recorded yet: play the video first"
+  },
+  "mseNotArmed": {
+    "message": "This tab is not being recorded"
+  },
+  "mseBadPage": {
+    "message": "Only web pages (http/https) can be recorded"
+  },
+  "mseDisabled": {
+    "message": "Turn on the player recorder in Settings first"
   },
   "settingAutoUpdate": {
     "message": "Update yt-dlp and Quick Download automatically (installed when nothing is downloading)"

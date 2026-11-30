@@ -83,6 +83,9 @@ func failureCode(rawURL string, err error) string {
 	if isDRMError(err) {
 		return CodeDRM
 	}
+	if errors.Is(err, errLive) {
+		return CodeLive
+	}
 	code := 0
 	var se *StatusError
 	if errors.As(err, &se) {

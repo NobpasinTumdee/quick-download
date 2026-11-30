@@ -41,7 +41,7 @@ where each phase stands. Work happens on the `v2` branch.
 | 3 — Installer & tools | Done; interactive wizard untested |
 | 4 — Updates | Done; a real end-to-end update needs a published release |
 | 5 — Site adapters | Done; field names [Unverified] (debug capture provided) |
-| 6 — Fallbacks & polish | Not started |
+| 6 — Fallbacks & polish | Done; recorder and Deno path need a real browser / manual run |
 
 ## Phase 0 — Safety & hygiene
 
@@ -764,3 +764,86 @@ was checked against a live site, a logged-in account or a real browser in this r
   test); only our own code verified them.
 - **Note:** `backend/go.mod` targets Go 1.22 with `golang.org/x/crypto` v0.31.0 (newer
   x/crypto requires a newer Go).
+
+## Phase 6 — Fallbacks & polish (2026-12-01)
+
+### What was built
+- **Generic HLS/DASH edge cases** (`internal/downloader/streams.go`):
+  - a playlist behind an anonymous URL (`/play?id=7`, served as `text/plain` or
+    `application/octet-stream`) is recognised by its first bytes and handed to yt-dlp,
+    instead of being saved as a small text file; a real small text file still
+    downloads normally;
+  - DRM is also checked in the **first variant** of an HLS master playlist (masters
+    often carry no key tags while every variant has SAMPLE-AES); plain AES-128 still
+    passes;
+  - **live** streams (no `#EXT-X-ENDLIST`, `EVENT` playlists, DASH `type="dynamic"`)
+    are refused with "Live stream – save it after the broadcast ends" (code `live`),
+    instead of recording until cancelled and losing everything;
+  - segment CDNs that check `Origin` get the page's origin with the Referer
+    (`--add-headers Origin:…`, only for HLS/DASH and only when the page is another
+    origin).
+- **JavaScript runtime for YouTube** (`internal/jsruntime`): yt-dlp 2026.11.23 warns
+  "No supported JavaScript runtime could be found … some formats may be missing" on
+  YouTube; only Deno is enabled by default. Deno 2.9.8 is pinned in `tools.lock.json`
+  as `lazy` (not bundled: 42.9 MB zip, 98.1 MB unpacked). The first YouTube job
+  downloads it, checks the SHA-256 (taken from Deno's own `.sha256sum` and confirmed by
+  hashing), unpacks only `deno.exe` into `tools\deno`, and passes
+  `--js-runtimes deno:<path>`. Concurrent jobs share one download; after a failure it
+  waits 10 minutes before trying again, and the job runs without it. The job shows
+  "Preparing…" meanwhile. Deno's MIT licence ships in `licenses\`. `bump-tools.mjs`
+  also bumps Deno (both pin files; a Go test keeps them equal).
+- **Player recorder** (experimental, **off by default**; Settings → Experimental):
+  - *Record this tab* registers two scripts (MAIN-world recorder, isolated relay)
+    **for that tab's site only** and reloads the tab; only the armed tab records
+    (`mseHello`), other tabs of the site switch themselves off;
+  - the recorder copies what the player appends to each `SourceBuffer` (one track per
+    buffer), keeps init segments, drops re-appended duplicates, keeps renditions apart
+    after a quality switch (Save takes the largest), stops at 1.5 GB;
+  - **DRM**: any `requestMediaKeySystemAccess`, `setMediaKeys` or `encrypted` event drops
+    everything and Save answers "DRM-protected – cannot be downloaded";
+  - *Save recording* sends the tracks in 4 MB pieces (relay → service worker → host
+    `record.begin/chunk/finish`, in order, 4 GB cap); the host joins them with
+    `ffmpeg -c copy` (MP4, else MKV) into the default approved folder as a normal job;
+    *Stop*, Save or closing the tab unregisters the scripts.
+- **Minimal LGPL FFmpeg build**: `release/ffmpeg-minimal.sh` (mingw-w64 cross-build:
+  remux/HLS/DASH/AES-128, AAC/Opus/Vorbis/MP3/FLAC decoders, LAME MP3 encoder, https
+  via schannel, ffmpeg + ffprobe; refuses `--enable-gpl/nonfree`; ships the exact
+  sources and configure flags) and `.github/workflows/ffmpeg-minimal.yml` (manual).
+  The installer keeps the stock LGPL build until the minimal one is tested.
+- Phases in the job list are translated (Starting, Preparing, Downloading segments,
+  Merging…).
+- `QD_IDLE_EXIT` (duration) overrides the 10-minute idle exit, for tests and
+  measurements. `backend/cmd/qd-measure` reproduces the numbers below.
+
+### Measurements (this machine: 32 logical CPUs, NVMe, local servers)
+
+| What | Result |
+|---|---|
+| Installer | 71.1 MB |
+| Installed | 202.8 MB staged (bin 7.7, extension 0.7, yt-dlp 39.5, ffmpeg 154.7) + licences/help ≈ 207 MB; **+98 MB** in `tools\deno` after the first YouTube download |
+| Idle, browser closed | **0 processes** (nothing is started until the extension connects) |
+| Idle, port open | working set 46.5 MB, private 46.0 MB, **0 ms CPU** over 10 s |
+| Idle exit with the port open | the host left by itself at the idle limit (31 s with `QD_IDLE_EXIT=30s`; 10 min by default); **0 processes** left afterwards |
+| Direct download, 1 GiB | 1.2 s (~830 MB/s locally); peak working set 51.9 MB, private 53.7 MB; CPU 1.8 s; SHA-256 verified |
+| HLS, 120 s 720p H.264+AAC, 30 segments (yt-dlp + shipped LGPL ffmpeg) | completed in 1.3 s; host peak 53.5 MB; host + yt-dlp + ffmpeg peak 126.8 MB; segment requests carried the `Origin` header; output has video and audio |
+
+The host's Go heap is small; most of the ~46 MB working set while connected is not
+explained yet (not FIPS mode, not `GOMAXPROCS`). It only exists while the browser is
+connected, since the host exits when idle.
+
+### Verified here
+- Go tests: stream sniffing, live detection, variant DRM, AES-128 passes, anonymous
+  playlist URL, Origin; recordings (real ffmpeg join of fragmented MP4 tracks, order and
+  size checks, refusals); Deno download/verify/cache/back-off and pin = lock.
+- Extension tests (134): the recorder in a fake page (tracks, init/duplicates, quality
+  switch, WebM, DRM via EME/setMediaKeys/encrypted, unarmed tab, spoofed source),
+  control helpers, UI keys in both languages.
+- `qd-measure` end to end against the real host, yt-dlp and the shipped LGPL ffmpeg.
+
+### Not verified
+- **Deno with real YouTube**: running the downloaded `deno.exe` was blocked in this
+  session by the tool permission policy, so `--js-runtimes deno:` is untested end to end.
+- **The player recorder in a real browser** (registration, reload, real players,
+  real EME pages).
+- **The minimal FFmpeg workflow** has not run (no push); its output is not used yet.
+- A live HLS/DASH stream from a real site.

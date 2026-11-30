@@ -1,13 +1,9 @@
 package downloader
 
 import (
-	"context"
 	"errors"
-	"io"
-	"net/http"
 	"regexp"
 	"strings"
-	"time"
 )
 
 // DRM detection. Quick Download reports DRM and stops; it never tries to get
@@ -59,28 +55,4 @@ var ytDlpDRMRe = regexp.MustCompile(`(?i)\bDRM[ -]protected\b`)
 // isDRMError reports whether a failure is a DRM refusal.
 func isDRMError(err error) bool {
 	return err != nil && (errors.Is(err, errDRM) || ytDlpDRMRe.MatchString(err.Error()))
-}
-
-// checkManifestDRM fetches a manifest (a few hundred KB at most) and returns
-// errDRM if it declares DRM. Any other problem is left for yt-dlp to report.
-func (m *Manager) checkManifestDRM(ctx context.Context, job *Job) error {
-	cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	req, err := m.newRequestFor(cctx, http.MethodGet, job, job.URL)
-	if err != nil {
-		return nil
-	}
-	resp, err := m.client.Do(req)
-	if err != nil {
-		return nil
-	}
-	defer drainAndClose(resp.Body)
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil
-	}
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
-	if ManifestHasDRM(string(body)) {
-		return errDRM
-	}
-	return nil
 }

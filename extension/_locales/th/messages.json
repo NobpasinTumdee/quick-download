@@ -413,6 +413,27 @@
   "errDrm": {
     "message": "มีการป้องกัน DRM – ดาวน์โหลดไม่ได้"
   },
+  "phase_starting": {
+    "message": "กำลังเริ่ม…"
+  },
+  "phase_preparing": {
+    "message": "กำลังเตรียม (ดาวน์โหลด YouTube ครั้งแรกจะโหลดตัวช่วยหนึ่งครั้ง)…"
+  },
+  "phase_downloading": {
+    "message": "กำลังดาวน์โหลด"
+  },
+  "phase_segments": {
+    "message": "กำลังดาวน์โหลดส่วนย่อย"
+  },
+  "phase_streamComplete": {
+    "message": "ดาวน์โหลดสตรีมเสร็จแล้ว"
+  },
+  "phase_merging": {
+    "message": "กำลังรวมวิดีโอและเสียง"
+  },
+  "errLive": {
+    "message": "กำลังถ่ายทอดสด – บันทึกได้หลังจบการถ่ายทอด"
+  },
   "btnDrm": {
     "message": "DRM"
   },
@@ -457,6 +478,57 @@
   },
   "settingsUpdates": {
     "message": "การอัปเดต"
+  },
+  "settingsExperimental": {
+    "message": "ทดลอง"
+  },
+  "settingMse": {
+    "message": "ตัวบันทึกเครื่องเล่น: เมื่อวิธีอื่นใช้ไม่ได้ ให้บันทึกสิ่งที่เครื่องเล่นวิดีโอโหลดไว้ระหว่างที่คุณเล่น"
+  },
+  "mseTitle": {
+    "message": "ตัวบันทึกเครื่องเล่น (ทดลอง)"
+  },
+  "mseHelp": {
+    "message": "การบันทึกจะโหลดแท็บนี้ใหม่ จากนั้นให้เล่นวิดีโอตั้งแต่ต้นจนจบ ระบบจะบันทึกเฉพาะส่วนที่เครื่องเล่นโหลดมา"
+  },
+  "mseRecord": {
+    "message": "บันทึกแท็บนี้"
+  },
+  "mseSave": {
+    "message": "บันทึกเป็นไฟล์"
+  },
+  "mseStop": {
+    "message": "หยุด"
+  },
+  "mseWaiting": {
+    "message": "กำลังรอเครื่องเล่น…"
+  },
+  "mseRecording": {
+    "message": "กำลังบันทึก: $1 แทร็ก, $2 MB"
+  },
+  "mseFull": {
+    "message": "ถึงขีดจำกัดแล้ว (1.5 GB)"
+  },
+  "mseOtherTab": {
+    "message": "กำลังบันทึกแท็บอื่นอยู่"
+  },
+  "mseSaving": {
+    "message": "กำลังบันทึก…"
+  },
+  "mseSaved": {
+    "message": "บันทึกแล้ว: ดูที่แท็บดาวน์โหลด"
+  },
+  "mseNothing": {
+    "message": "ยังไม่มีข้อมูล: เล่นวิดีโอก่อน"
+  },
+  "mseNotArmed": {
+    "message": "แท็บนี้ไม่ได้ถูกบันทึก"
+  },
+  "mseBadPage": {
+    "message": "บันทึกได้เฉพาะหน้าเว็บ (http/https)"
+  },
+  "mseDisabled": {
+    "message": "เปิดตัวบันทึกเครื่องเล่นในการตั้งค่าก่อน"
   },
   "settingAutoUpdate": {
     "message": "อัปเดต yt-dlp และ Quick Download อัตโนมัติ (ติดตั้งเมื่อไม่มีการดาวน์โหลด)"

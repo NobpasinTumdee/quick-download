@@ -47,12 +47,16 @@ type Manager struct {
 	running atomic.Int32
 	// ytdlpRefresh updates yt-dlp after an extractor error (nil: never).
 	ytdlpRefresh YtDlpRefresher
+	// jsRuntime finds or fetches the JavaScript runtime YouTube needs (nil: none).
+	jsRuntime func(ctx context.Context) (string, error)
+	// rec holds MSE recordings still being received.
+	rec recordings
 }
 
 // Busy reports whether any job is queued or in progress. The host stays up
 // while this is true and exits after a quiet period otherwise.
 func (m *Manager) Busy() bool {
-	if m.running.Load() > 0 {
+	if m.running.Load() > 0 || m.recordingsOpen() {
 		return true
 	}
 	m.mu.RLock()

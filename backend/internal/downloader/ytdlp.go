@@ -73,6 +73,7 @@ func (m *Manager) runYtDlp(ctx context.Context, job *Job, kind Kind) error {
 		cookieFile = path
 	}
 
+	m.prepareJSRuntime(ctx, job)
 	args := m.ytDlpArgs(job, tools, cookieFile)
 	cmd := exec.CommandContext(ctx, tools.YtDlp.Path, args...)
 	cmd.Dir = job.Dir()
@@ -711,6 +712,14 @@ func (m *Manager) ytDlpArgs(job *Job, tools config.Tools, cookieFile string) []s
 		"postprocess:" + postSentinel + "%(progress.status)s|%(progress.postprocessor)s",
 	}
 
+	// YouTube's player challenges need a JavaScript runtime (Deno).
+	job.mu.RLock()
+	js := job.jsRuntime
+	job.mu.RUnlock()
+	if js != "" {
+		args = append(args, "--js-runtimes", "deno:"+js)
+	}
+
 	// Resolution / audio-only selection.
 	args = append(args, qualityArgs(req.Quality)...)
 
@@ -737,6 +746,12 @@ func (m *Manager) ytDlpArgs(job *Job, tools config.Tools, cookieFile string) []s
 		}
 		if req.Referrer != "" {
 			args = append(args, "--referer", req.Referrer)
+			// Segment CDNs often check Origin as well as Referer.
+			if k := job.Kind(); k == KindHLS || k == KindDASH {
+				if o := originFor(req.Referrer, target); o != "" {
+					args = append(args, "--add-headers", "Origin:"+o)
+				}
+			}
 		}
 		if cookieFile != "" {
 			args = append(args, "--cookies", cookieFile)

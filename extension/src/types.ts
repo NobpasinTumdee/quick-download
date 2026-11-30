@@ -230,6 +230,8 @@ export interface JobProgress {
 export const ERROR_LINK_EXPIRED = 'link_expired';
 /** DRM-protected media: reported, never downloaded. */
 export const ERROR_DRM = 'drm';
+/** The stream is live; it can be saved after the broadcast ends. */
+export const ERROR_LIVE = 'live';
 /** The floating button / menu was used on a feed with no post link nearby. */
 export const ERROR_NEED_PERMALINK = 'need_permalink';
 /** The native host is not installed or not registered. */
@@ -364,6 +366,8 @@ export interface Settings {
   adapterDebugCapture: boolean;
   /** Check daily for yt-dlp and Quick Download updates and install them when idle. */
   autoUpdate: boolean;
+  /** Experimental: record what a page's player buffers (MSE), per tab, on request. */
+  mseRecorder: boolean;
 }
 
 export const SETTINGS_VERSION = 2;
@@ -399,6 +403,7 @@ export const DEFAULT_SETTINGS: Settings = {
   siteAdapters: true,
   adapterDebugCapture: false,
   autoUpdate: true,
+  mseRecorder: false,
 };
 
 /**

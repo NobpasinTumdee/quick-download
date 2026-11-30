@@ -115,6 +115,10 @@ type Job struct {
 	fellBack bool
 	// updateRetried is set once the job was retried after a yt-dlp update.
 	updateRetried bool
+	// jsRuntime is the deno.exe handed to yt-dlp for this run (YouTube).
+	jsRuntime string
+	// recording holds the recorded tracks of a recording job until joined.
+	recording *recording
 	// savedBytes is the progress recorded by an earlier session (adopted jobs).
 	savedBytes int64
 	speed      float64 // bytes/sec, exponentially smoothed

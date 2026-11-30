@@ -499,7 +499,7 @@ li:hover {
   flex: none;
   width: 94px;
   height: 56px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   overflow: hidden;
   background: var(--thumb-bg);
   border: 1px solid var(--stroke);
@@ -1289,4 +1289,23 @@ html.page { background: var(--bg); }
   gap: 10px;
   align-items: center;
   flex-wrap: wrap;
+}
+
+/* Player recorder (experimental) */
+.mse-card {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px dashed var(--stroke);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.mse-card .mse-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.mse-card p {
+  margin: 4px 0;
 }

@@ -1,0 +1,36 @@
+name: ffmpeg-minimal
+
+# Builds the custom minimal LGPL FFmpeg (release/ffmpeg-minimal.sh) on
+# request. The result is an artifact with the binaries, their sources and the
+# configure flags; it is NOT used by the installer until tools.lock.json is
+# switched to it by hand (after testing: remux, HLS, AES-128 HLS, MP3).
+
+on:
+  workflow_dispatch:
+    inputs:
+      ffmpeg_version:
+        description: FFmpeg release (e.g. 8.0)
+        required: true
+      ffmpeg_sha256:
+        description: SHA-256 of ffmpeg-<version>.tar.xz (from ffmpeg.org)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: sudo apt-get update && sudo apt-get install -y mingw-w64 nasm pkg-config make xz-utils
+      - name: Build
+        env:
+          FFMPEG_VERSION: ${{ inputs.ffmpeg_version }}
+          FFMPEG_SHA256: ${{ inputs.ffmpeg_sha256 }}
+        run: bash release/ffmpeg-minimal.sh out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-${{ inputs.ffmpeg_version }}-win64-lgpl-minimal
+          path: out/

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -42,6 +43,13 @@ type message struct {
 	// CleanupDays (hello): delete interrupted jobs, and their partial files,
 	// that have not been touched for this many days. 0 keeps them forever.
 	CleanupDays int `json:"cleanupDays,omitempty"`
+
+	// MSE recordings (record.*): track MIME types, then base64 pieces.
+	Tracks []string `json:"tracks,omitempty"`
+	RecID  string   `json:"recId,omitempty"`
+	Track  int      `json:"track,omitempty"`
+	Seq    int      `json:"seq,omitempty"`
+	Data   string   `json:"data,omitempty"`
 }
 
 // maxHistory is how many finished jobs the downloads list keeps across
@@ -188,6 +196,35 @@ func (s *session) dispatch(msg message) (any, error) {
 			return nil, err
 		}
 		return map[string]any{"jobId": job.ID}, nil
+
+	case "record.begin":
+		if msg.Request == nil {
+			return nil, errors.New("missing request")
+		}
+		dir, err := s.roots.Resolve(msg.Request.SavePath)
+		if err != nil {
+			return nil, err
+		}
+		id, err := s.mgr.BeginRecording(msg.Request.URL, msg.Request.Title, dir, msg.Tracks)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"recId": id}, nil
+	case "record.chunk":
+		data, err := base64.StdEncoding.DecodeString(msg.Data)
+		if err != nil {
+			return nil, errors.New("bad recording data")
+		}
+		return nil, s.mgr.AppendRecording(msg.RecID, msg.Track, msg.Seq, data)
+	case "record.finish":
+		job, err := s.mgr.FinishRecording(msg.RecID)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"jobId": job.ID}, nil
+	case "record.abort":
+		s.mgr.AbortRecording(msg.RecID)
+		return nil, nil
 
 	case "cancel":
 		if !s.mgr.Cancel(msg.JobID) {

@@ -108,7 +108,7 @@ func (m *Manager) resumeModeFor(engine string, size, downloaded int64, resumable
 	if engine == EngineYtDlp {
 		return ResumeTry
 	}
-	if engine == EnginePair {
+	if engine == EnginePair || engine == EngineRecording {
 		return ResumeRestart
 	}
 	if downloaded > 0 && resumable && size >= m.cfg.MinChunkSize*2 {

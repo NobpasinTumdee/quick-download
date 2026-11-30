@@ -15,6 +15,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LOCK = path.join(ROOT, 'tools', 'tools.lock.json');
+// The host embeds its own copy of the Deno pin (a Go test keeps them equal).
+const DENO_PIN = path.join(ROOT, 'backend', 'internal', 'jsruntime', 'deno.lock.json');
 const dryRun = process.argv.includes('--dry-run');
 
 const headers = { 'User-Agent': 'quick-download-tools-bump', Accept: 'application/vnd.github+json' };
@@ -71,6 +73,18 @@ async function latestFfmpeg(current) {
   throw new Error(`no FFmpeg-Builds release with an LGPL shared ${series} build`);
 }
 
+async function latestDeno() {
+  const rel = await json('https://api.github.com/repos/denoland/deno/releases/latest');
+  const name = 'deno-x86_64-pc-windows-msvc.zip';
+  const asset = rel.assets.find((a) => a.name === name);
+  const sums = rel.assets.find((a) => a.name === `${name}.sha256sum`);
+  if (!asset || !sums) throw new Error(`deno ${rel.tag_name}: no ${name} with a .sha256sum`);
+  // Deno publishes PowerShell Get-FileHash output: "Hash : ABC...".
+  const published = /\b([0-9A-Fa-f]{64})\b/.exec(await text(sums.browser_download_url))?.[1]?.toLowerCase();
+  if (!published) throw new Error(`deno ${rel.tag_name}: cannot read ${sums.name}`);
+  return { version: rel.tag_name.replace(/^v/, ''), tag: rel.tag_name, asset, sums, published };
+}
+
 async function main() {
   const lock = JSON.parse(fs.readFileSync(LOCK, 'utf8'));
   const changes = [];
@@ -110,6 +124,25 @@ async function main() {
       });
     }
     changes.push(`ffmpeg -> ${ff.version} (${ff.rel.tag_name})`);
+  }
+
+  const dn = await latestDeno();
+  if (dn.version !== lock.tools.deno.version) {
+    if (!dryRun) {
+      const got = await sha256Of(dn.asset.browser_download_url);
+      if (got !== dn.published) throw new Error(`deno: downloaded ${got}, ${dn.sums.name} says ${dn.published}`);
+      const licUrl = `https://raw.githubusercontent.com/denoland/deno/${dn.tag}/LICENSE.md`;
+      Object.assign(lock.tools.deno, {
+        version: dn.version,
+        url: dn.asset.browser_download_url,
+        sha256: got,
+        checksums: dn.sums.browser_download_url,
+        source: `https://github.com/denoland/deno/tree/${dn.tag}`,
+      });
+      Object.assign(lock.tools['deno-license'], { version: dn.version, url: licUrl, sha256: await sha256Of(licUrl) });
+      fs.writeFileSync(DENO_PIN, JSON.stringify({ version: dn.version, url: lock.tools.deno.url, sha256: got }, null, 2) + '\n');
+    }
+    changes.push(`deno ${lock.tools.deno.version === dn.version ? '' : `${lock.tools.deno.version} -> `}${dn.version}`);
   }
 
   if (!changes.length) {

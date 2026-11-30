@@ -36,6 +36,7 @@ import {
 import type { AdapterMedia } from './adapters/types.js';
 import { errorText, installContextMenus, registerContextMenus } from './contextMenu.js';
 import { RELOADED_FOR_KEY, shouldReload } from './update.js';
+import { createMseControl, isMseMessage } from './mseControl.js';
 import {
   HostClient,
   hasActiveJobs,
@@ -540,6 +541,7 @@ async function inspect(details: chrome.webRequest.WebResponseHeadersDetails): Pr
 // Forget a tab's finds when it goes away.
 chrome.tabs.onRemoved.addListener(async (tabId) => {
   await forgetTab(tabId);
+  await mse.tabClosed(tabId);
   const items = await getItems();
   await setItems(items.filter((i) => i.tabId !== tabId));
   await refreshBadge();
@@ -862,7 +864,22 @@ async function adapterDownloadFromPage(
   return last;
 }
 
+// Experimental MSE recorder (off unless enabled in Settings).
+const mse = createMseControl({
+  request: (type, fields) => host.request(type, fields),
+  hold: (reason) => host.hold(reason),
+  release: (reason) => host.release(reason),
+  enabled: async () => (await getSettings()).mseRecorder === true,
+  text: (key) => t(key),
+});
+
 chrome.runtime.onMessage.addListener((message: UiMessage, sender, sendResponse) => {
+  if (isMseMessage(message as { kind?: unknown })) {
+    void mse
+      .handle(message as unknown as Parameters<typeof mse.handle>[0], sender)
+      .then(sendResponse, (err: Error) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
   void (async () => {
     switch (message.kind) {
       case 'list': {

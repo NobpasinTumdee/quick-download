@@ -139,7 +139,12 @@ async function main() {
   console.log('==> tools (tools/tools.lock.json)');
   const lock = readLock();
   const files = {};
-  for (const [name, entry] of Object.entries(lock.tools)) files[name] = await fetchVerified(name, entry, { offline: flag('offline') });
+  for (const [name, entry] of Object.entries(lock.tools)) {
+    // Lazy tools are fetched by qd-host on first use, not bundled. Verify the pin
+    // only when asked (--verify-lazy), to keep ordinary builds small and fast.
+    if (entry.lazy && !flag('verify-lazy')) continue;
+    files[name] = await fetchVerified(name, entry, { offline: flag('offline') });
+  }
 
   // 2. Stage
   console.log('==> stage');
@@ -191,6 +196,8 @@ async function main() {
   fs.copyFileSync(files['yt-dlp-license'], path.join(lic, 'yt-dlp-LICENSE.txt'));
   fs.copyFileSync(path.join(STAGE, yt.installDir, '_internal', 'THIRD_PARTY_LICENSES.txt'), path.join(lic, 'yt-dlp-THIRD_PARTY_LICENSES.txt'));
   fs.writeFileSync(path.join(lic, 'FFMPEG-NOTICE.txt'), ffmpegNotice(ff));
+  const deno = lock.tools.deno;
+  fs.copyFileSync(files['deno-license'], path.join(lic, 'deno-LICENSE.md'));
   fs.writeFileSync(
     path.join(lic, 'README.txt'),
     `Quick Download ${version} - licences
@@ -199,6 +206,8 @@ async function main() {
   yt-dlp-THIRD_PARTY_LICENSES.txt   components bundled in the yt-dlp build (Python, certifi, ...)
   ffmpeg-LICENSE.txt                FFmpeg ${ff.version} (LGPL 2.1 or later)
   FFMPEG-NOTICE.txt                 FFmpeg build details and where to get its source
+  deno-LICENSE.md                   Deno ${deno.version} (MIT). Not bundled: downloaded into tools\deno
+                                    the first time a YouTube download needs a JavaScript runtime.
 `,
   );
   fs.cpSync(path.join(ROOT, 'installer', 'help'), path.join(STAGE, 'help'), { recursive: true });
@@ -221,6 +230,8 @@ async function main() {
   console.log(`  stage: ${mb(dirSize(STAGE))} (${['bin', 'extension', 'tools/yt-dlp', 'tools/ffmpeg'].map((d) => `${d} ${mb(dirSize(path.join(STAGE, d)))}`).join(', ')})`);
 
   // 3. Installer
+  // Start clean: a signature left from an earlier build would not match the new SHA256SUMS.
+  fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(OUT, { recursive: true });
   if (!flag('no-installer')) {
     const iscc = findIscc();

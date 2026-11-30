@@ -33,6 +33,7 @@ import (
 	"github.com/quick-download/backend/internal/cookiefile"
 	"github.com/quick-download/backend/internal/downloader"
 	"github.com/quick-download/backend/internal/journal"
+	"github.com/quick-download/backend/internal/jsruntime"
 	"github.com/quick-download/backend/internal/nativemsg"
 	"github.com/quick-download/backend/internal/procjob"
 	"github.com/quick-download/backend/internal/saveroots"
@@ -136,6 +137,13 @@ func run(stdin io.Reader, stdout io.Writer, args []string) int {
 	mgr.Adopt(jr.All(), maxHistory)
 	sess.mgr = mgr
 
+	// YouTube needs a JavaScript runtime; fetched (pinned, verified) on first use.
+	if os.Getenv("QD_NO_JS_RUNTIME") == "" {
+		js := jsruntime.New(cfg.ToolsDir)
+		js.Logf = log.Printf
+		mgr.SetJSRuntime(js.Ensure)
+	}
+
 	if exe, err := os.Executable(); err == nil && os.Getenv("QD_NO_UPDATES") == "" {
 		sess.upd = updater.New(base, version, exe)
 		sess.upd.Logf = log.Printf
@@ -148,7 +156,11 @@ func run(stdin io.Reader, stdout io.Writer, args []string) int {
 	defer cancel()
 	go mgr.Run(ctx)
 
-	reason := serve(stdin, sess, idleExit)
+	idleAfter := idleExit
+	if d, err := time.ParseDuration(os.Getenv("QD_IDLE_EXIT")); err == nil && d > 0 {
+		idleAfter = d // measurements and tests
+	}
+	reason := serve(stdin, sess, idleAfter)
 	log.Printf("stopping: %s", reason)
 	// Staged updates go in only when nothing was downloading.
 	idle := !mgr.Busy()

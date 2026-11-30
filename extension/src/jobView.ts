@@ -3,7 +3,7 @@
  * what Resume will really do. Pure, so the rules are tested without a DOM.
  */
 
-import { ERROR_DRM, ERROR_LINK_EXPIRED, type JobProgress } from './types.js';
+import { ERROR_DRM, ERROR_LINK_EXPIRED, ERROR_LIVE, type JobProgress } from './types.js';
 
 export type JobAction = 'cancel' | 'retry' | 'reveal' | 'resume' | 'discard' | 'openPage';
 
@@ -40,10 +40,26 @@ export function stateKey(job: JobProgress): string {
   return `state_${job.state}`;
 }
 
+/** Message keys for the phases the host reports; unknown ones show as sent. */
+const PHASE_KEYS: Record<string, string> = {
+  starting: 'phase_starting',
+  preparing: 'phase_preparing',
+  downloading: 'phase_downloading',
+  'downloading segments': 'phase_segments',
+  'stream complete': 'phase_streamComplete',
+  merging: 'phase_merging',
+};
+
+/** Message key for a phase, or undefined to show the host's text. */
+export function phaseKey(phase: string | undefined): string | undefined {
+  return phase ? PHASE_KEYS[phase] : undefined;
+}
+
 /** Message key explaining a failure, when there is a known cause. */
 export function errorKey(job: JobProgress): string | undefined {
   if (job.errorCode === ERROR_LINK_EXPIRED) return 'errLinkExpired';
   if (job.errorCode === ERROR_DRM) return 'errDrm';
+  if (job.errorCode === ERROR_LIVE) return 'errLive';
   return undefined;
 }
 

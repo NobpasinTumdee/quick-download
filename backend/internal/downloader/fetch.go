@@ -44,11 +44,17 @@ func (m *Manager) execute(parent context.Context, job *Job) {
 	kind, engine := job.kind, job.engine
 	job.mu.RUnlock()
 
-	if engine == EnginePair {
-		job.setState(StateDownloading)
+	if engine == EnginePair || engine == EngineRecording {
+		run := m.runPair
+		if engine == EngineRecording {
+			job.setState(StateMerging)
+			run = m.runRecording
+		} else {
+			job.setState(StateDownloading)
+		}
 		m.persist(job)
 		m.Broadcast()
-		if err := m.runPair(ctx, job); err != nil {
+		if err := run(ctx, job); err != nil {
 			if m.stopping.Load() {
 				m.markInterrupted(job)
 				return
@@ -65,16 +71,49 @@ func (m *Manager) execute(parent context.Context, job *Job) {
 		return
 	}
 
-	// A manifest that declares DRM is reported, never handed on.
+	if engine == EngineYtDlp {
+		m.executeYtDlp(ctx, job, kind)
+		return
+	}
+
+	job.setState(StateProbing)
+	m.Broadcast()
+
+	info, err := m.probe(ctx, job)
+	if err != nil {
+		job.fail(err)
+		return
+	}
+
+	// A playlist behind an anonymous URL ("/play?id=7", text/plain) would
+	// otherwise be saved as a small text file.
+	if mightBeManifest(info) {
+		if k := m.sniffJobManifest(ctx, job); k != "" {
+			log.Printf("job %s: %s is a %s manifest (served as %q); handing it to yt-dlp", job.ID, job.URL, k, info.mime)
+			job.mu.Lock()
+			job.kind, job.engine = k, EngineYtDlp
+			job.mu.Unlock()
+			m.persist(job)
+			m.executeYtDlp(ctx, job, k)
+			return
+		}
+	}
+	m.executeHTTP(ctx, job, info)
+}
+
+// executeYtDlp runs a manifest or site job through yt-dlp.
+func (m *Manager) executeYtDlp(ctx context.Context, job *Job, kind Kind) {
+	// A manifest that declares DRM is reported, never handed on; a live one
+	// is refused rather than recorded without end.
 	if kind == KindHLS || kind == KindDASH {
-		if err := m.checkManifestDRM(ctx, job); err != nil {
-			log.Printf("job %s: manifest declares DRM; not downloading", job.ID)
+		if err := m.inspectManifest(ctx, job); err != nil {
+			log.Printf("job %s: not downloading: %v", job.ID, err)
 			job.fail(err)
 			return
 		}
 	}
 
-	if engine == EngineYtDlp {
+	{
 		job.setState(StateDownloading)
 		m.Broadcast()
 
@@ -97,18 +136,11 @@ func (m *Manager) execute(parent context.Context, job *Job) {
 		out := job.finalPath
 		job.mu.RUnlock()
 		log.Printf("job %s completed via yt-dlp -> %s", job.ID, out)
-		return
 	}
+}
 
-	job.setState(StateProbing)
-	m.Broadcast()
-
-	info, err := m.probe(ctx, job)
-	if err != nil {
-		job.fail(err)
-		return
-	}
-
+// executeHTTP runs a direct file through the chunked HTTP engine.
+func (m *Manager) executeHTTP(ctx context.Context, job *Job, info probeInfo) {
 	m.discardStaleParts(job, info)
 
 	job.mu.Lock()

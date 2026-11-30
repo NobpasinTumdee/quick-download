@@ -14,6 +14,13 @@ and `ffmpeg`.
   when the job ends.
 - **Downloads resume after a browser restart**, with an honest note about what
   Resume will do.
+- **Updates itself**: yt-dlp daily (checked against its SHA2-256SUMS), and
+  Quick Download from signed GitHub releases (minisign), installed only when nothing
+  is downloading, with rollback. See `docs/RELEASING.md`.
+- **YouTube's JavaScript runtime on demand**: current yt-dlp needs Deno for YouTube;
+  the first YouTube download fetches the pinned, hash-checked build (~43 MB) once.
+- **Player recorder (experimental, off by default)**: when nothing else finds the
+  file, record what a page's video player buffers while you play it. Refuses DRM.
 - English and Thai.
 
 It handles single, user-initiated downloads only: no bulk scraping. DRM-protected
@@ -74,11 +81,16 @@ The popup chip should then read "v2 engine (qd-host …)".
 | `backend/internal/saveroots` | Approved folders. |
 | `backend/internal/procjob` | The kill-on-close job object. |
 | `backend/internal/nativemsg` | Message framing. |
+| `backend/internal/updater` | yt-dlp and self-updates (staged, swapped when idle, rollback). |
+| `backend/internal/minisign` | minisign signatures in Go; `cmd/qd-sign` signs releases. |
+| `backend/internal/jsruntime` | Fetches the pinned Deno for YouTube on first use. |
+| `backend/cmd/qd-measure` | Measures idle/download memory and the idle exit (dev only). |
+| `.github/workflows/` | CI, signed draft releases, weekly tool bumps, the minimal LGPL ffmpeg build. |
 | `host/register-v2.ps1` | Development registration. |
 | `extension/adapters/` | Site adapter data files (field names, CDN allowlists). See `docs/ADAPTERS.md`. |
 | `installer/` | The Inno Setup script and the Thai/English setup guide. |
-| `release/` | The release build (`build.mjs`). |
-| `tools/tools.lock.json` | Pinned yt-dlp and ffmpeg with SHA-256 hashes. |
+| `release/` | The release build (`build.mjs`), `bump-tools.mjs`, `ffmpeg-minimal.sh`, `minisign.pub`. |
+| `tools/tools.lock.json` | Pinned yt-dlp, ffmpeg and Deno (lazy) with SHA-256 hashes. |
 | `docs/PROGRESS.md` | Decisions, phase status, how things work, and test lists. |
 
 ## State and logs

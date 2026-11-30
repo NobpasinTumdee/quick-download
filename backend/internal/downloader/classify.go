@@ -37,12 +37,14 @@ func (k Kind) Engine() string {
 		return EngineHTTP
 	case KindPair:
 		return EnginePair
+	case KindRecording:
+		return EngineRecording
 	}
 	return EngineYtDlp
 }
 
 // Streaming reports whether this kind needs yt-dlp + ffmpeg.
-func (k Kind) Streaming() bool { return k != KindDirect && k != KindPair }
+func (k Kind) Streaming() bool { return k != KindDirect && k != KindPair && k != KindRecording }
 
 // MIME types that identify streaming manifests.
 var manifestMIME = map[string]Kind{

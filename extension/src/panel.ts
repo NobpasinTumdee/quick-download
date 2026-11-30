@@ -21,6 +21,7 @@ import {
   errorKey,
   jobActions,
   orderJobs,
+  phaseKey,
   resumeNoteKey,
   sizeText,
   stateKey,
@@ -231,7 +232,7 @@ function paintItemProgress(node: HTMLElement, item: MediaItem): void {
   const pct = Math.max(0, Math.min(100, job.progress || 0));
   (node.querySelector('[data-fill]') as HTMLElement).style.width = `${pct.toFixed(1)}%`;
   (node.querySelector('[data-pstate]') as HTMLElement).textContent =
-    job.state === 'downloading' && job.phase ? job.phase : t(stateKey(job));
+    job.state === 'downloading' && job.phase ? phaseText(job.phase) : t(stateKey(job));
   (node.querySelector('[data-ppercent]') as HTMLElement).textContent = ACTIVE.has(job.state) ? `${pct.toFixed(0)}%` : '';
   (node.querySelector('[data-pspeed]') as HTMLElement).textContent =
     job.state === 'downloading' && job.speed > 0 ? `${bytes(job.speed)}/s` : '';
@@ -420,7 +421,7 @@ function paintJob(card: HTMLElement, job: JobProgress): void {
   q('[data-size]').textContent = sizeText(job);
   q('[data-speed]').textContent = job.state === 'downloading' && job.speed > 0 ? `${bytes(job.speed)}/s` : '';
   q('[data-eta]').textContent = job.state === 'downloading' && job.eta > 0 ? t('eta', clock(job.eta)) : '';
-  q('[data-phase]').textContent = job.state === 'downloading' && job.phase ? job.phase : '';
+  q('[data-phase]').textContent = job.state === 'downloading' && job.phase ? phaseText(job.phase) : '';
 
   paintChunks(q('[data-chunks]'), job);
 
@@ -776,7 +777,78 @@ const toggles: Array<[string, keyof Settings]> = [
   ['set-adapters', 'siteAdapters'],
   ['set-adapter-capture', 'adapterDebugCapture'],
   ['set-autoupdate', 'autoUpdate'],
+  ['set-mse', 'mseRecorder'],
 ];
+
+// ------------------------------------------------ player recorder (experimental)
+
+interface MseView {
+  armed: { tabId: number; origin: string } | null;
+  status: { drm?: boolean; full?: boolean; total?: number; tracks?: { mime: string; bytes: number }[] } | null;
+}
+
+let mseTimer: number | undefined;
+
+async function activeTabId(): Promise<number | undefined> {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  return tab?.id;
+}
+
+async function refreshMse(): Promise<void> {
+  const s = await ask<Settings>({ kind: 'getSettings' } as UiMessage);
+  const card = $<HTMLDivElement>('mse-card');
+  card.hidden = s?.mseRecorder !== true;
+  if (card.hidden) return;
+  const view = await ask<MseView & { ok: boolean }>({ kind: 'mseState' } as unknown as UiMessage);
+  const tabId = await activeTabId();
+  const here = !!view?.armed && view.armed.tabId === tabId;
+  $<HTMLButtonElement>('mse-arm').hidden = here;
+  $<HTMLButtonElement>('mse-save').hidden = !here;
+  $<HTMLButtonElement>('mse-stop').hidden = !view?.armed;
+  const st = view?.status;
+  let text = '';
+  if (view?.armed && !here) text = t('mseOtherTab');
+  else if (here && st?.drm) text = t('errDrm');
+  else if (here && st) {
+    const mb = ((st.total ?? 0) / 1048576).toFixed(1);
+    text = t('mseRecording', String(st.tracks?.filter((x) => x.bytes > 0).length ?? 0), mb) + (st.full ? ` · ${t('mseFull')}` : '');
+  } else if (here) text = t('mseWaiting');
+  $<HTMLSpanElement>('mse-status').textContent = text;
+  $<HTMLButtonElement>('mse-save').disabled = !!st?.drm || !(st?.total ?? 0);
+}
+
+function startMsePolling(): void {
+  if (mseTimer !== undefined) return;
+  void refreshMse();
+  mseTimer = setInterval(() => void refreshMse(), 1500) as unknown as number;
+}
+
+$<HTMLButtonElement>('mse-arm').addEventListener('click', async () => {
+  const tabId = await activeTabId();
+  if (tabId === undefined) return;
+  const res = await ask<{ ok: boolean; error?: string }>({ kind: 'mseArm', tabId } as unknown as UiMessage);
+  if (!res?.ok) $<HTMLSpanElement>('mse-status').textContent = res?.error ?? '';
+  void refreshMse();
+});
+$<HTMLButtonElement>('mse-save').addEventListener('click', async () => {
+  const btn = $<HTMLButtonElement>('mse-save');
+  btn.disabled = true;
+  $<HTMLSpanElement>('mse-status').textContent = t('mseSaving');
+  const res = await ask<{ ok: boolean; error?: string }>({ kind: 'mseSave' } as unknown as UiMessage);
+  $<HTMLSpanElement>('mse-status').textContent = res?.ok ? t('mseSaved') : (res?.error ?? '');
+  void refreshMse();
+});
+$<HTMLButtonElement>('mse-stop').addEventListener('click', async () => {
+  await ask({ kind: 'mseDisarm' } as unknown as UiMessage);
+  void refreshMse();
+});
+startMsePolling();
+
+/** A host phase in the UI language. */
+function phaseText(phase: string): string {
+  const key = phaseKey(phase);
+  return key ? t(key) : phase;
+}
 
 function showUpdateStatus(st: UpdateStatus | undefined): void {
   const el = $<HTMLParagraphElement>('update-status');

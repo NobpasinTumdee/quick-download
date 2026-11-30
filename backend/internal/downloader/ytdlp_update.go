@@ -19,6 +19,34 @@ func (m *Manager) SetYtDlpRefresher(fn YtDlpRefresher) {
 	m.mu.Unlock()
 }
 
+// SetJSRuntime sets how a YouTube job gets its JavaScript runtime (deno.exe).
+func (m *Manager) SetJSRuntime(fn func(ctx context.Context) (string, error)) {
+	m.mu.Lock()
+	m.jsRuntime = fn
+	m.mu.Unlock()
+}
+
+// prepareJSRuntime makes Deno available to a YouTube job, downloading it the
+// first time. Without it yt-dlp still runs, with fewer formats.
+func (m *Manager) prepareJSRuntime(ctx context.Context, job *Job) {
+	m.mu.RLock()
+	fn := m.jsRuntime
+	m.mu.RUnlock()
+	if fn == nil || !isYouTubeURL(job.URL) {
+		return
+	}
+	job.setPhase("preparing")
+	m.Broadcast()
+	exe, err := fn(ctx)
+	if err != nil {
+		log.Printf("job %s: no JavaScript runtime for YouTube (%v); some formats may be missing", job.ID, err)
+		return
+	}
+	job.mu.Lock()
+	job.jsRuntime = exe
+	job.mu.Unlock()
+}
+
 // extractorErrorRe matches yt-dlp failures that a newer yt-dlp often fixes:
 // a site changed its page or player. Network, login, DRM and "not found"
 // errors are deliberately not here; a new yt-dlp would not help with them.

@@ -82,6 +82,19 @@
       </div>
     </div>
 
+    <div id="mse-card" class="mse-card" hidden>
+      <div class="mse-head">
+        <strong data-i18n="mseTitle">Player recorder (experimental)</strong>
+        <span class="path-status" id="mse-status"></span>
+      </div>
+      <p class="path-status" data-i18n="mseHelp">Record reloads this tab. Then play the video from the start to the end; only what the player loads is recorded.</p>
+      <div class="row capture-row">
+        <button type="button" class="btn ghost tiny" id="mse-arm" data-i18n="mseRecord">Record this tab</button>
+        <button type="button" class="btn primary tiny" id="mse-save" data-i18n="mseSave" hidden>Save recording</button>
+        <button type="button" class="btn ghost tiny" id="mse-stop" data-i18n="mseStop" hidden>Stop</button>
+      </div>
+    </div>
+
     <ul id="list"></ul>
 
     <p id="empty" class="empty">
@@ -239,6 +252,12 @@
         <button type="button" class="btn ghost tiny" id="capture-clear" data-i18n="captureClear">Clear</button>
         <span class="path-status" id="capture-count"></span>
       </div>
+
+      <h3 class="settings-heading" data-i18n="settingsExperimental">Experimental</h3>
+      <label class="row">
+        <input type="checkbox" id="set-mse" />
+        <span data-i18n="settingMse">Player recorder: when nothing else works, record what the video player buffers while you play it</span>
+      </label>
 
       <h3 class="settings-heading" data-i18n="settingsUpdates">Updates</h3>
       <label class="row">

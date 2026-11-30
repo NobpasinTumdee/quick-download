@@ -87,6 +87,17 @@ ${body}
   fs.rmSync(src);
 }
 
+// The experimental MSE recorder: page script + relay, registered on demand.
+for (const name of ['recorder', 'relay']) {
+  const src = path.join(dist, 'js', 'mse', `${name}.js`);
+  fs.writeFileSync(path.join(dist, 'js', `mse-${name}.js`), `(() => {
+'use strict';
+${fs.readFileSync(src, 'utf8')}
+})();
+`);
+}
+fs.rmSync(path.join(dist, 'js', 'mse'), { recursive: true });
+
 // 4. Static files.
 const copy = (from, to = from) => fs.cpSync(rel(from), path.join(dist, to), { recursive: true });
 for (const f of ['manifest.json', 'panel.html', 'panel.css', 'content.css', 'rules.json', 'icons', '_locales']) copy(f);

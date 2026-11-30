@@ -107,6 +107,11 @@ func (m *Manager) runPair(ctx context.Context, job *Job) error {
 func (m *Manager) mux(ctx context.Context, ffmpeg, video, audio, out string, mkv bool) error {
 	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y",
 		"-i", video, "-i", audio, "-map", "0:v:0", "-map", "1:a:0", "-c", "copy"}
+	return m.runFfmpeg(ctx, ffmpeg, args, out, mkv)
+}
+
+// runFfmpeg finishes args with the output format and file, and runs ffmpeg.
+func (m *Manager) runFfmpeg(ctx context.Context, ffmpeg string, args []string, out string, mkv bool) error {
 	if mkv {
 		args = append(args, "-f", "matroska")
 	} else {
