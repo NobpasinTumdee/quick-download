@@ -14,7 +14,7 @@
 // 3. Installer: Inno Setup -> build/out/QuickDownload-Setup-<v>.exe
 // 4. Update assets in build/out, used by the in-app updater (Phase 4):
 //      qd-host-<v>.exe, extension-<v>.zip, SHA256SUMS
-//    SHA256SUMS is signed separately (release/sign.mjs, or release.yml).
+//    SHA256SUMS is signed separately (qd-sign, locally or in release.yml).
 
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';

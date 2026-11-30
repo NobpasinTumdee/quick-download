@@ -44,6 +44,8 @@ export interface HostClientOptions {
   helloFields?: () => Promise<Record<string, unknown>> | Record<string, unknown>;
   onSnapshot: (jobs: JobProgress[]) => void;
   onStatus?: (status: HostStatus) => void;
+  /** Other host events ("update", "updated"). */
+  onEvent?: (name: string, data: unknown) => void;
   setTimer?: (fn: () => void, ms: number) => number;
   clearTimer?: (handle: number) => void;
   requestTimeoutMs?: number;
@@ -265,6 +267,8 @@ export class HostClient {
       case 'bye':
         // The host is exiting because it was idle; the disconnect follows.
         break;
+      default:
+        if (message.event) this.options.onEvent?.(message.event, message.data);
     }
   }
 

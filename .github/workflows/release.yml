@@ -1,0 +1,77 @@
+name: release
+
+# Builds and signs a release when a v* tag is pushed. The release is created
+# as a DRAFT: a person reviews it and clicks Publish. Installed hosts only
+# see published releases.
+#
+# Secret QD_MINISIGN_KEY: the content of the minisign secret key file
+# (kept outside the repository; see docs/RELEASING.md).
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+
+      - name: Version from tag
+        id: v
+        shell: bash
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          m=$(node -p "require('./extension/manifest.json').version")
+          if [ "$v" != "$m" ]; then echo "tag $v does not match manifest.json $m"; exit 1; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Test
+        shell: bash
+        run: |
+          (cd backend && go vet ./... && go test ./...)
+          (cd extension && npm ci && npm test)
+          node --test release/
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build
+        run: node release/build.mjs --version ${{ steps.v.outputs.version }}
+
+      - name: Sign SHA256SUMS
+        shell: bash
+        env:
+          QD_MINISIGN_KEY: ${{ secrets.QD_MINISIGN_KEY }}
+        run: |
+          test -n "$QD_MINISIGN_KEY" || { echo "secret QD_MINISIGN_KEY is not set"; exit 1; }
+          (cd backend && go build -o ../build/qd-sign.exe ./cmd/qd-sign)
+          ./build/qd-sign.exe sign -m build/out/SHA256SUMS -t "quick-download ${{ steps.v.outputs.version }}"
+          ./build/qd-sign.exe verify -p release/minisign.pub -m build/out/SHA256SUMS
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          v=${{ steps.v.outputs.version }}
+          gh release create "v$v" --draft --title "Quick Download $v" --generate-notes \
+            build/out/QuickDownload-Setup-$v.exe \
+            build/out/qd-host-$v.exe \
+            build/out/extension-$v.zip \
+            build/out/SHA256SUMS \
+            build/out/SHA256SUMS.minisig

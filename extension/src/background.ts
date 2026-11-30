@@ -35,6 +35,7 @@ import {
 } from './adapters/registry.js';
 import type { AdapterMedia } from './adapters/types.js';
 import { errorText, installContextMenus, registerContextMenus } from './contextMenu.js';
+import { RELOADED_FOR_KEY, shouldReload } from './update.js';
 import {
   HostClient,
   hasActiveJobs,
@@ -189,13 +190,49 @@ const uiPorts = new Set<chrome.runtime.Port>();
 const host = new HostClient({
   connect: () => chrome.runtime.connectNative(NATIVE_HOST) as unknown as import('./hostClient.js').PortLike,
   lastError: () => chrome.runtime.lastError?.message,
-  helloFields: async () => ({
-    cleanupDays: (await getSettings()).partialCleanupDays,
-    extVersion: chrome.runtime.getManifest().version,
-  }),
+  helloFields: async () => {
+    const settings = await getSettings();
+    return {
+      cleanupDays: settings.partialCleanupDays,
+      extVersion: chrome.runtime.getManifest().version,
+      autoUpdate: settings.autoUpdate !== false,
+    };
+  },
   onSnapshot: (jobs) => void onSnapshot(jobs),
-  onStatus: () => pushToUi(),
+  onStatus: (status) => {
+    pushToUi();
+    if (status.hello?.installedExtension) void maybeReload(status.hello.installedExtension);
+  },
+  onEvent: (name, data) => {
+    if (name === 'updated' && (data as { extension?: boolean } | undefined)?.extension) {
+      void maybeReload((data as { host?: string }).host);
+    }
+  },
 });
+
+// ---------------------------------------------------------------------------
+// Self-update: the host replaced the extension files; reload into them
+// ---------------------------------------------------------------------------
+
+let reloadWanted: string | undefined;
+
+async function maybeReload(installed: string | undefined): Promise<void> {
+  const got = await chrome.storage.local.get(RELOADED_FOR_KEY);
+  if (!shouldReload(installed, chrome.runtime.getManifest().version, got[RELOADED_FOR_KEY] as string | undefined)) return;
+  reloadWanted = installed;
+  reloadWhenQuiet();
+}
+
+/** Reloading closes every open panel, so wait until none is open. */
+function reloadWhenQuiet(): void {
+  if (!reloadWanted || uiPorts.size > 0) return;
+  const version = reloadWanted;
+  reloadWanted = undefined;
+  void chrome.storage.local.set({ [RELOADED_FOR_KEY]: version }).then(() => {
+    console.info('[quick-download] extension files updated to %s; reloading', version);
+    chrome.runtime.reload();
+  });
+}
 
 async function onSnapshot(jobs: JobProgress[]): Promise<void> {
   latestJobs = jobs;
@@ -742,7 +779,10 @@ chrome.runtime.onConnect.addListener((port) => {
   })();
   port.onDisconnect.addListener(() => {
     uiPorts.delete(port);
-    if (uiPorts.size === 0) host.release('ui');
+    if (uiPorts.size === 0) {
+      host.release('ui');
+      reloadWhenQuiet();
+    }
   });
 });
 
@@ -961,6 +1001,10 @@ chrome.runtime.onMessage.addListener((message: UiMessage, sender, sendResponse) 
 
       case 'hostStatus':
         sendResponse(host.currentStatus);
+        break;
+
+      case 'update':
+        sendResponse(await host.request(`update.${message.action}`, {}));
         break;
 
       case 'progress':

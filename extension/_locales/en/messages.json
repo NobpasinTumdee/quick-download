@@ -455,5 +455,41 @@
   },
   "captureCount": {
     "message": "$1 recorded"
+  },
+  "settingsUpdates": {
+    "message": "Updates"
+  },
+  "settingAutoUpdate": {
+    "message": "Update yt-dlp and Quick Download automatically (installed when nothing is downloading)"
+  },
+  "updateCheck": {
+    "message": "Check now"
+  },
+  "updateRollback": {
+    "message": "Go back to the previous version"
+  },
+  "updateUnavailable": {
+    "message": "Update status is shown once the engine is running."
+  },
+  "updateChecking": {
+    "message": "Checking…"
+  },
+  "updateVersions": {
+    "message": "Quick Download $1, yt-dlp $2"
+  },
+  "updateStaged": {
+    "message": "Ready to install when idle: $1"
+  },
+  "updateApplied": {
+    "message": "Updated to $1"
+  },
+  "updateLastCheck": {
+    "message": "last checked $1"
+  },
+  "updateDevCopy": {
+    "message": "development copy: only yt-dlp in the install folder is updated"
+  },
+  "updateError": {
+    "message": "Last problem: $1"
   }
 }

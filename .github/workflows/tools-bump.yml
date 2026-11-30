@@ -1,0 +1,45 @@
+name: tools-bump
+
+# Weekly: look for a newer yt-dlp or LGPL FFmpeg build, verify it against the
+# publisher's checksums, and open a pull request updating tools/tools.lock.json.
+# Nothing is merged automatically; CI on the pull request builds with the new tools.
+
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Bump tools.lock.json
+        id: bump
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node release/bump-tools.mjs
+
+      - name: Open pull request
+        if: steps.bump.outputs.changes != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="tools-bump/$(date +%Y%m%d)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add tools/tools.lock.json
+          git commit -m "tools: ${{ steps.bump.outputs.changes }}"
+          git push -u origin "$branch"
+          gh pr create --title "tools: ${{ steps.bump.outputs.changes }}" \
+            --body "Automated by tools-bump.yml. Hashes were checked against the publishers' checksum files and by downloading each file. Review the release notes before merging."

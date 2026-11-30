@@ -45,6 +45,8 @@ type Manager struct {
 	// running counts jobs inside execute, so shutdown can wait for them to
 	// finish recording their state.
 	running atomic.Int32
+	// ytdlpRefresh updates yt-dlp after an extractor error (nil: never).
+	ytdlpRefresh YtDlpRefresher
 }
 
 // Busy reports whether any job is queued or in progress. The host stays up
@@ -141,6 +143,11 @@ func (m *Manager) worker(ctx context.Context, id int) {
 			m.running.Add(1)
 			m.execute(ctx, job)
 			if m.fallBack(job) {
+				m.persist(job)
+				m.Broadcast()
+				m.execute(ctx, job)
+			}
+			if m.retryAfterYtDlpUpdate(ctx, job) {
 				m.persist(job)
 				m.Broadcast()
 				m.execute(ctx, job)

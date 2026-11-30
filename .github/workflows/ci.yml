@@ -1,0 +1,48 @@
+name: ci
+
+on:
+  push:
+    branches: [main, v2]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+
+      - name: Go vet and test
+        working-directory: backend
+        shell: bash
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; echo "gofmt needed"; exit 1; }
+          go vet ./...
+          go test ./...
+
+      - name: Extension build and test
+        working-directory: extension
+        run: |
+          npm ci
+          npm test
+
+      - name: Release script tests
+        run: node --test release/
+
+      - name: Tools lock is reachable and matches
+        # Downloads the pinned yt-dlp and FFmpeg and checks their SHA-256,
+        # without building the installer.
+        run: node release/build.mjs --no-installer

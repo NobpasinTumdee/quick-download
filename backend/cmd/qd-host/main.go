@@ -36,6 +36,7 @@ import (
 	"github.com/quick-download/backend/internal/nativemsg"
 	"github.com/quick-download/backend/internal/procjob"
 	"github.com/quick-download/backend/internal/saveroots"
+	"github.com/quick-download/backend/internal/updater"
 )
 
 // expectedOrigin is set at build time (-ldflags "-X main.expectedOrigin=...")
@@ -57,7 +58,15 @@ const (
 )
 
 func main() {
+	selfTestFlag := flag.Bool("self-test", false, "print the host and version as JSON and exit (used by the updater)")
+	rollbackFlag := flag.Bool("rollback", false, "restore the previous host and extension after an update")
 	flag.Parse() // Chrome passes the caller origin and --parent-window=N
+	switch {
+	case *selfTestFlag:
+		os.Exit(selfTest())
+	case *rollbackFlag:
+		os.Exit(rollback())
+	}
 	os.Exit(run(os.Stdin, os.Stdout, flag.Args()))
 }
 
@@ -127,17 +136,30 @@ func run(stdin io.Reader, stdout io.Writer, args []string) int {
 	mgr.Adopt(jr.All(), maxHistory)
 	sess.mgr = mgr
 
+	if exe, err := os.Executable(); err == nil && os.Getenv("QD_NO_UPDATES") == "" {
+		sess.upd = updater.New(base, version, exe)
+		sess.upd.Logf = log.Printf
+		mgr.SetYtDlpRefresher(func(ctx context.Context, idle func() bool) bool {
+			return sess.auto() && sess.upd.RefreshYtDlp(ctx, idle)
+		})
+	}
+
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go mgr.Run(ctx)
 
 	reason := serve(stdin, sess, idleExit)
 	log.Printf("stopping: %s", reason)
+	// Staged updates go in only when nothing was downloading.
+	idle := !mgr.Busy()
 	mgr.Shutdown()
 	if !mgr.Settled(settleTimeout) {
 		log.Printf("jobs did not settle within %s", settleTimeout)
 	}
 	cancel()
+	if idle && sess.upd != nil {
+		sess.applyUpdates(false)
+	}
 	log.Printf("exit")
 	return 0
 }
@@ -175,6 +197,11 @@ func serve(stdin io.Reader, sess *session, idle time.Duration) string {
 			if sess.mgr.Busy() {
 				sess.touch()
 			} else if sess.idleFor() >= idle {
+				// Install staged updates while the port is still open, so the
+				// extension can reload into its new files.
+				if sess.upd != nil {
+					sess.applyUpdates(true)
+				}
 				_ = sess.out.Write(event{V: protocolVersion, Type: "event", Event: "bye",
 					Data: map[string]string{"reason": "idle"}})
 				return fmt.Sprintf("idle for %s", idle)

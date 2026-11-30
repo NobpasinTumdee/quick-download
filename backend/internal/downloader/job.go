@@ -113,6 +113,8 @@ type Job struct {
 	resumeMode string
 	// fellBack is set once the job has switched to its yt-dlp FallbackURL.
 	fellBack bool
+	// updateRetried is set once the job was retried after a yt-dlp update.
+	updateRetried bool
 	// savedBytes is the progress recorded by an earlier session (adopted jobs).
 	savedBytes int64
 	speed      float64 // bytes/sec, exponentially smoothed

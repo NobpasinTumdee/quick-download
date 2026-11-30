@@ -94,6 +94,10 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/F /T /IM qd-host.exe"; Flags: runh
 Type: filesandordirs; Name: "{app}\private"
 Type: filesandordirs; Name: "{app}\updates"
 Type: filesandordirs; Name: "{app}\tools"
+; Self-updates replace these folders and keep the previous host beside the new one.
+Type: filesandordirs; Name: "{app}\extension"
+Type: files; Name: "{app}\bin\qd-host.old.exe"
+Type: files; Name: "{app}\bin\qd-host.exe.failed"
 Type: files; Name: "{app}\host.lock"
 Type: files; Name: "{app}\{#HostName}.json"
 

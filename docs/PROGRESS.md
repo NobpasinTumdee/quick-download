@@ -39,7 +39,7 @@ where each phase stands. Work happens on the `v2` branch.
 | 1 — Host core | Done, approved |
 | 2 — Extension core | Done; v1 removed |
 | 3 — Installer & tools | Done; interactive wizard untested |
-| 4 — Updates | Not started (verification gate first) |
+| 4 — Updates | Done; a real end-to-end update needs a published release |
 | 5 — Site adapters | Done; field names [Unverified] (debug capture provided) |
 | 6 — Fallbacks & polish | Not started |
 
@@ -691,3 +691,76 @@ was checked against a live site, a logged-in account or a real browser in this r
 - **Note for you:** installing for real points the three registry keys at the
   installed host, replacing the dev registration. Run `host\register-v2.ps1` again to
   switch back to the dev build.
+
+## Phase 4 — Updates (2026-12-01)
+
+### What was built
+- **minisign in Go** (`backend/internal/minisign`): key generation, signing and
+  verification in minisign's own format (prehashed `ED`, BLAKE2b-512, global signature
+  over the trusted comment). Checked against the real minisign 0.12 release signature
+  with Frank Denis's public key (`release_test.go`, opt-in via `QD_MINISIGN_RELEASE`).
+- **`qd-sign`** (`backend/cmd/qd-sign`): `keygen` (refuses to write the secret key
+  inside a git repository), `sign` (key from `-s` or `QD_MINISIGN_KEY`), `verify`.
+- **Release key**: ID `739598E1FC8683C6`. Public key in `release/minisign.pub` and
+  embedded in the host (`internal/updater/minisign.pub`, a test keeps them equal).
+  The secret key is **outside the repo** (see `docs/RELEASING.md`).
+- **Updater** (`backend/internal/updater`), state in `updates\state.json`:
+  - *yt-dlp*: daily check of yt-dlp's latest GitHub release; `yt-dlp_win.zip` must match
+    the release's `SHA2-256SUMS`; it is unzipped into `updates\yt-dlp-<tag>` and must
+    report that version before it is staged. When nothing is downloading, the folders are
+    swapped (`tools\yt-dlp` → `updates\yt-dlp-prev`) and the new one must pass
+    `--version` again, otherwise the old one goes back.
+  - *update-and-retry-once*: when a yt-dlp job fails with an extractor error (`Unable to
+    extract`, `nsig extraction failed`, `Unsupported URL`, "please report this issue"…),
+    the host checks for a newer yt-dlp right away (at most hourly), waits up to a
+    minute for other yt-dlp jobs to finish, swaps it in and runs the job once more.
+    Network, login, 403 and DRM failures never trigger it.
+  - *host + extension*: this project's latest **published** GitHub release.
+    `SHA256SUMS.minisig` must verify with the embedded key **and** its trusted comment
+    must say `quick-download <version>` (an old signed file can't be replayed);
+    `qd-host-<v>.exe` and `extension-<v>.zip` must match their lines; the extension's
+    `manifest.json` must have that version and the **same `key`** (same extension ID);
+    the new host must pass `qd-host --self-test`. Then it is staged.
+  - *installing*: only when nothing is downloading, as the host stops (idle exit, or the
+    browser closing the port). `extension\` → `updates\extension-prev`, `qd-host.exe` →
+    `qd-host.old.exe` (Windows lets a running exe be renamed), the new files go in, and
+    the new host's self-test runs again; on failure everything is put back.
+  - *development builds never update themselves*: only a host running from
+    `<state>\bin\qd-host.exe` with `VERSION` and `extension\` beside it counts as
+    installed. `QD_NO_UPDATES=1` turns the updater off completely.
+- **Rollback**: Settings → "Go back to the previous version", or `qd-host --rollback`.
+- **Extension**: setting *Update automatically* (on by default; off also stops the
+  daily check), *Check now*, a status line (versions, staged, last check, last problem).
+  `hello` reports `installedExtension`; when the files in the install folder are newer
+  than the running copy, the service worker calls `chrome.runtime.reload()` once no panel
+  is open. It reloads at most once per version, so a copy loaded from elsewhere can't
+  loop.
+- **Workflows** (created, **not pushed**):
+  - `ci.yml`: gofmt, vet, Go tests, extension build + tests, release-script tests, and a
+    `--no-installer` build that downloads and checks the pinned tools.
+  - `release.yml`: on a `v*` tag; the tag must equal `manifest.json`'s version; tests,
+    Inno Setup, build, sign `SHA256SUMS` with the `QD_MINISIGN_KEY` secret, verify, and
+    create a **draft** release.
+  - `tools-bump.yml`: weekly; `release/bump-tools.mjs` reads the newest yt-dlp and the
+    newest LGPL FFmpeg build of the same series, checks each against the publisher's
+    checksum file *and* by hashing the download, and opens a pull request.
+
+### Verified here
+- Updater tests against a fake GitHub (`updater_test.go`): yt-dlp staged → swapped →
+  the whole onedir replaced; hash mismatch refused; broken new yt-dlp rolled back; on-error
+  check rate-limited; host + extension update and rollback; wrong signing key, replayed
+  signature, extension with another key and tampered asset all refused; a new host that
+  fails after install is rolled back; a dev checkout never stages a host update; zip
+  path traversal refused.
+- `qd-host --self-test` output, `hello` update status, and rollback refused on a dev build
+  (`host_test.go`). Extension: reload decision, event routing, default setting (125 tests).
+- `qd-sign` signing via `QD_MINISIGN_KEY`, as `release.yml` does it, verifies with
+  `release/minisign.pub`. `bump-tools.mjs --dry-run` against the live APIs: up to date.
+
+### Not verified
+- A real update from a published GitHub release (none exists, and nothing was pushed).
+- The workflows have not run on GitHub.
+- Running the official `minisign.exe` against our signatures (the opt-in `QD_MINISIGN`
+  test); only our own code verified them.
+- **Note:** `backend/go.mod` targets Go 1.22 with `golang.org/x/crypto` v0.31.0 (newer
+  x/crypto requires a newer Go).

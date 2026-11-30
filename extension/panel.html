@@ -240,6 +240,17 @@
         <span class="path-status" id="capture-count"></span>
       </div>
 
+      <h3 class="settings-heading" data-i18n="settingsUpdates">Updates</h3>
+      <label class="row">
+        <input type="checkbox" id="set-autoupdate" />
+        <span data-i18n="settingAutoUpdate">Update yt-dlp and Quick Download automatically (installed when nothing is downloading)</span>
+      </label>
+      <p class="path-status" id="update-status"></p>
+      <div class="row capture-row">
+        <button type="button" class="btn ghost tiny" id="update-check" data-i18n="updateCheck">Check now</button>
+        <button type="button" class="btn ghost tiny" id="update-rollback" data-i18n="updateRollback" hidden>Go back to the previous version</button>
+      </div>
+
       <h3 class="settings-heading" data-i18n="settingsPrivacy">Privacy</h3>
       <label class="row path-row">
         <span data-i18n="settingCookies">Send cookies to these domains only</span>

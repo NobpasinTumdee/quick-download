@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/quick-download/backend/internal/config"
@@ -17,6 +18,7 @@ import (
 	"github.com/quick-download/backend/internal/journal"
 	"github.com/quick-download/backend/internal/nativemsg"
 	"github.com/quick-download/backend/internal/saveroots"
+	"github.com/quick-download/backend/internal/updater"
 )
 
 // protocolVersion is bumped on any incompatible change to the messages below.
@@ -35,6 +37,8 @@ type message struct {
 	Path       string              `json:"path,omitempty"`
 	Cookies    []cookiefile.Cookie `json:"cookies,omitempty"`
 	ExtVersion string              `json:"extVersion,omitempty"`
+	// AutoUpdate is the extension's "update automatically" setting (hello).
+	AutoUpdate *bool `json:"autoUpdate,omitempty"`
 	// CleanupDays (hello): delete interrupted jobs, and their partial files,
 	// that have not been touched for this many days. 0 keeps them forever.
 	CleanupDays int `json:"cleanupDays,omitempty"`
@@ -69,6 +73,10 @@ type session struct {
 	journal *journal.Journal
 	roots   *saveroots.Roots
 	out     *nativemsg.Writer
+
+	upd *updater.Updater
+	// manualUpdates is set when the extension turned automatic updates off.
+	manualUpdates atomic.Bool
 
 	mu           sync.Mutex
 	lastActivity time.Time
@@ -142,18 +150,24 @@ func (s *session) dispatch(msg message) (any, error) {
 		if msg.CleanupDays > 0 {
 			cleaned = s.cleanupInterrupted(time.Duration(msg.CleanupDays) * 24 * time.Hour)
 		}
+		if msg.AutoUpdate != nil {
+			s.manualUpdates.Store(!*msg.AutoUpdate)
+		}
+		s.maybeCheckUpdates()
 		tools := s.cfg.Tools()
 		return map[string]any{
-			"host":        "qd-host",
-			"hostVersion": version,
-			"protocol":    protocolVersion,
-			"toolsReady":  tools.Ready(),
-			"tools":       tools,
-			"roots":       s.roots.List(),
-			"defaultRoot": s.roots.Default(),
-			"unfinished":  s.journal.Unfinished(),
-			"cleaned":     cleaned,
-			"jobs":        s.mgr.Snapshot(),
+			"update":             s.updateStatus(),
+			"installedExtension": s.installedExtension(),
+			"host":               "qd-host",
+			"hostVersion":        version,
+			"protocol":           protocolVersion,
+			"toolsReady":         tools.Ready(),
+			"tools":              tools,
+			"roots":              s.roots.List(),
+			"defaultRoot":        s.roots.Default(),
+			"unfinished":         s.journal.Unfinished(),
+			"cleaned":            cleaned,
+			"jobs":               s.mgr.Snapshot(),
 		}, nil
 
 	case "list":
@@ -219,6 +233,19 @@ func (s *session) dispatch(msg message) (any, error) {
 			return nil, err
 		}
 		return map[string]any{"roots": s.roots.List()}, nil
+
+	case "update.status":
+		return s.updateStatus(), nil
+	case "update.check":
+		return s.checkUpdatesNow(), nil
+	case "update.rollback":
+		if s.upd == nil {
+			return nil, errors.New("updates are not available")
+		}
+		if err := s.upd.Rollback(); err != nil {
+			return nil, err
+		}
+		return s.updateStatus(), nil
 
 	case "tools.status":
 		tools := s.cfg.Tools()

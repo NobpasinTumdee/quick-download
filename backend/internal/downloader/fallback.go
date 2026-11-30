@@ -35,6 +35,8 @@ func (m *Manager) fallBack(job *Job) bool {
 	job.size = 0
 	job.chunks = nil
 	job.finalPath = ""
+	job.finalPathLocked = false
+	job.outputs = nil
 	if u, err := url.Parse(job.URL); err == nil {
 		job.filename = placeholderName(u, job.title)
 	}

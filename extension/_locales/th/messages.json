@@ -454,5 +454,41 @@
   },
   "captureCount": {
     "message": "บันทึกแล้ว $1 รายการ"
+  },
+  "settingsUpdates": {
+    "message": "การอัปเดต"
+  },
+  "settingAutoUpdate": {
+    "message": "อัปเดต yt-dlp และ Quick Download อัตโนมัติ (ติดตั้งเมื่อไม่มีการดาวน์โหลด)"
+  },
+  "updateCheck": {
+    "message": "ตรวจสอบตอนนี้"
+  },
+  "updateRollback": {
+    "message": "กลับไปใช้เวอร์ชันก่อนหน้า"
+  },
+  "updateUnavailable": {
+    "message": "สถานะการอัปเดตจะแสดงเมื่อเอนจินทำงาน"
+  },
+  "updateChecking": {
+    "message": "กำลังตรวจสอบ…"
+  },
+  "updateVersions": {
+    "message": "Quick Download $1, yt-dlp $2"
+  },
+  "updateStaged": {
+    "message": "พร้อมติดตั้งเมื่อว่าง: $1"
+  },
+  "updateApplied": {
+    "message": "อัปเดตเป็น $1 แล้ว"
+  },
+  "updateLastCheck": {
+    "message": "ตรวจสอบล่าสุด $1"
+  },
+  "updateDevCopy": {
+    "message": "สำเนาสำหรับพัฒนา: อัปเดตเฉพาะ yt-dlp ในโฟลเดอร์ที่ติดตั้ง"
+  },
+  "updateError": {
+    "message": "ปัญหาล่าสุด: $1"
   }
 }

@@ -89,6 +89,28 @@ export interface HelloInfo {
   roots: string[];
   defaultRoot: string;
   cleaned?: number;
+  /** Version of the extension files in the install folder (installed copies only). */
+  installedExtension?: string;
+  update?: UpdateStatus;
+}
+
+/** The host's update state (update.status). */
+export interface UpdateStatus {
+  available: boolean;
+  auto?: boolean;
+  /** An installed copy (the only kind that updates the host and extension). */
+  installed?: boolean;
+  hostVersion?: string;
+  lastCheck?: string;
+  lastError?: string;
+  ytdlp?: string;
+  ytdlpLatest?: string;
+  ytdlpStaged?: string;
+  hostLatest?: string;
+  hostStaged?: string;
+  hostApplied?: string;
+  hostPrevious?: string;
+  checking?: boolean;
 }
 
 /** One media file or stream spotted on a page. */
@@ -270,6 +292,7 @@ export type UiMessage =
   /** A JSON body (or embedded page JSON) from a site adapter's page hook. */
   | { kind: 'adapterBody'; site: string; path: string; text: string }
   | { kind: 'adapterCapture'; action: 'export' | 'clear' | 'count' }
+  | { kind: 'update'; action: 'status' | 'check' | 'rollback' }
   | { kind: 'setSettings'; settings: Partial<Settings> };
 
 /** 'system' follows prefers-color-scheme; the toggle writes an explicit value. */
@@ -339,6 +362,8 @@ export interface Settings {
    * no cookies) so changed field names can be fixed. Off by default.
    */
   adapterDebugCapture: boolean;
+  /** Check daily for yt-dlp and Quick Download updates and install them when idle. */
+  autoUpdate: boolean;
 }
 
 export const SETTINGS_VERSION = 2;
@@ -373,6 +398,7 @@ export const DEFAULT_SETTINGS: Settings = {
   floatingButtonMargin: 10,
   siteAdapters: true,
   adapterDebugCapture: false,
+  autoUpdate: true,
 };
 
 /**

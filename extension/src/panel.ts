@@ -44,6 +44,7 @@ import {
   type ProgressPush,
   type Quality,
   type Settings,
+  type UpdateStatus,
   type ThemePreference,
   type UiMessage,
 } from './types.js';
@@ -614,6 +615,8 @@ function fillSettings(s: Settings): void {
   $<HTMLInputElement>('set-smart').checked = s.smartFilter !== false;
   $<HTMLInputElement>('set-adapters').checked = s.siteAdapters !== false;
   $<HTMLInputElement>('set-adapter-capture').checked = s.adapterDebugCapture === true;
+  $<HTMLInputElement>('set-autoupdate').checked = s.autoUpdate !== false;
+  void refreshUpdateStatus();
   showAdapterStatus();
   void refreshCaptureCount();
   $<HTMLInputElement>('set-minsize').value = String(s.minFileSizeKB ?? 0);
@@ -772,7 +775,54 @@ const toggles: Array<[string, keyof Settings]> = [
   ['set-autoclean', 'autoCleanup'],
   ['set-adapters', 'siteAdapters'],
   ['set-adapter-capture', 'adapterDebugCapture'],
+  ['set-autoupdate', 'autoUpdate'],
 ];
+
+function showUpdateStatus(st: UpdateStatus | undefined): void {
+  const el = $<HTMLParagraphElement>('update-status');
+  const rollback = $<HTMLButtonElement>('update-rollback');
+  if (!st?.available) {
+    el.textContent = t('updateUnavailable');
+    rollback.hidden = true;
+    return;
+  }
+  const lines: string[] = [];
+  if (st.checking) lines.push(t('updateChecking'));
+  lines.push(t('updateVersions', st.hostVersion ?? '?', st.ytdlp || '–'));
+  if (st.hostStaged || st.ytdlpStaged) lines.push(t('updateStaged', [st.hostStaged, st.ytdlpStaged && `yt-dlp ${st.ytdlpStaged}`].filter(Boolean).join(', ')));
+  if (st.hostApplied) lines.push(t('updateApplied', st.hostApplied));
+  if (st.lastCheck && !st.lastCheck.startsWith('0001')) lines.push(t('updateLastCheck', new Date(st.lastCheck).toLocaleString()));
+  if (!st.installed) lines.push(t('updateDevCopy'));
+  if (st.lastError) lines.push(t('updateError', st.lastError.slice(0, 160)));
+  el.textContent = lines.join(' · ');
+  rollback.hidden = !st.hostPrevious || !st.installed;
+}
+
+async function refreshUpdateStatus(): Promise<UpdateStatus | undefined> {
+  const res = await ask<HostReply<UpdateStatus>>({ kind: 'update', action: 'status' });
+  showUpdateStatus(res?.ok ? res.data : undefined);
+  return res?.data;
+}
+
+$<HTMLButtonElement>('update-check').addEventListener('click', async () => {
+  const btn = $<HTMLButtonElement>('update-check');
+  btn.disabled = true;
+  const res = await ask<HostReply<UpdateStatus>>({ kind: 'update', action: 'check' });
+  showUpdateStatus(res?.data);
+  // The check runs in the host; poll until its time stamp moves.
+  const before = res?.data?.lastCheck;
+  for (let i = 0; i < 60; i++) {
+    await new Promise((r) => setTimeout(r, 3000));
+    const st = await refreshUpdateStatus();
+    if (st?.lastCheck !== before) break;
+  }
+  btn.disabled = false;
+});
+$<HTMLButtonElement>('update-rollback').addEventListener('click', async () => {
+  const res = await ask<HostReply<UpdateStatus>>({ kind: 'update', action: 'rollback' });
+  if (res?.ok) showUpdateStatus(res.data);
+  else $<HTMLParagraphElement>('update-status').textContent = t('updateError', res?.error ?? '');
+});
 
 $<HTMLButtonElement>('capture-export').addEventListener('click', async () => {
   const res = await ask<{ ok: boolean; entries?: unknown[] }>({ kind: 'adapterCapture', action: 'export' });

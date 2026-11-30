@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -455,4 +456,46 @@ func TestRetryUsesFreshCookiesAndChecksTheFolder(t *testing.T) {
 		t.Fatal("retry wrote outside the approved folders")
 	}
 	c.closePort()
+}
+
+// hello reports the update state, and a development build never updates itself.
+func TestHostReportsUpdateStatus(t *testing.T) {
+	setup(t)
+	c := startHost(t)
+	hello := c.mustOK("hello", map[string]any{"autoUpdate": false})
+	st, ok := hello["update"].(map[string]any)
+	if !ok {
+		t.Fatalf("hello has no update status: %v", hello)
+	}
+	if st["installed"] != false || st["auto"] != false {
+		t.Fatalf("a test build must not count as installed, and autoUpdate=false must stick: %v", st)
+	}
+	if hello["installedExtension"] != "" {
+		t.Fatalf("installedExtension %v", hello["installedExtension"])
+	}
+	if got := c.mustOK("update.status", nil); got["available"] != true {
+		t.Fatalf("update.status %v", got)
+	}
+	if r := c.call("update.rollback", nil); r["ok"] == true {
+		t.Fatal("rollback on a development build must fail")
+	}
+	if code := c.closePort(); code != 0 {
+		t.Fatalf("exit code %d", code)
+	}
+}
+
+func TestSelfTestPrintsVersion(t *testing.T) {
+	exe := filepath.Join(t.TempDir(), "qd-host.exe")
+	build := exec.Command("go", "build", "-ldflags", "-X main.version=9.8.7", "-o", exe, ".")
+	build.Env = append(os.Environ(), "GOOS=windows", "GOARCH=amd64")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	out, err := exec.Command(exe, "--self-test").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(string(out)) != `{"host":"qd-host","version":"9.8.7"}` {
+		t.Fatalf("self-test printed %q", out)
+	}
 }

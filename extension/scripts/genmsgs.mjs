@@ -155,6 +155,18 @@ const M = {
   captureExport: ['Export capture', 'ส่งออกข้อมูลที่บันทึก'],
   captureClear: ['Clear', 'ล้าง'],
   captureCount: ['$1 recorded', 'บันทึกแล้ว $1 รายการ'],
+  settingsUpdates: ['Updates', 'การอัปเดต'],
+  settingAutoUpdate: ['Update yt-dlp and Quick Download automatically (installed when nothing is downloading)', 'อัปเดต yt-dlp และ Quick Download อัตโนมัติ (ติดตั้งเมื่อไม่มีการดาวน์โหลด)'],
+  updateCheck: ['Check now', 'ตรวจสอบตอนนี้'],
+  updateRollback: ['Go back to the previous version', 'กลับไปใช้เวอร์ชันก่อนหน้า'],
+  updateUnavailable: ['Update status is shown once the engine is running.', 'สถานะการอัปเดตจะแสดงเมื่อเอนจินทำงาน'],
+  updateChecking: ['Checking…', 'กำลังตรวจสอบ…'],
+  updateVersions: ['Quick Download $1, yt-dlp $2', 'Quick Download $1, yt-dlp $2'],
+  updateStaged: ['Ready to install when idle: $1', 'พร้อมติดตั้งเมื่อว่าง: $1'],
+  updateApplied: ['Updated to $1', 'อัปเดตเป็น $1 แล้ว'],
+  updateLastCheck: ['last checked $1', 'ตรวจสอบล่าสุด $1'],
+  updateDevCopy: ['development copy: only yt-dlp in the install folder is updated', 'สำเนาสำหรับพัฒนา: อัปเดตเฉพาะ yt-dlp ในโฟลเดอร์ที่ติดตั้ง'],
+  updateError: ['Last problem: $1', 'ปัญหาล่าสุด: $1'],
 };
 const descriptions = { appName: 'Extension name; keep in English.' };
 for (const [lang, idx] of [['en', 0], ['th', 1]]) {
