@@ -38,7 +38,7 @@ where each phase stands. Work happens on the `v2` branch.
 | 0 — Safety & hygiene | Done, approved |
 | 1 — Host core | Done, approved |
 | 2 — Extension core | Done; v1 removed |
-| 3 — Installer & tools | Not started |
+| 3 — Installer & tools | Done; interactive wizard untested |
 | 4 — Updates | Not started (verification gate first) |
 | 5 — Site adapters | Done; field names [Unverified] (debug capture provided) |
 | 6 — Fallbacks & polish | Not started |
@@ -616,3 +616,78 @@ was checked against a live site, a logged-in account or a real browser in this r
   `dash_manifests` or `playable_url_quality_hd`.
 - Whether TikTok CDN links play without the `tt_chain_token` cookie. If not, add
   `tiktok.com` to the cookie allowlist, or let the yt-dlp fallback handle it.
+
+## Phase 3 — Installer & tools (2026-12-01)
+
+### Changes
+- **Clean `dist/`** (done in Phase 5): `npm run build` outputs only what ships.
+  `release/build.mjs` refuses to stage sources, source maps, `node_modules` or anything
+  containing a private key (checked by content, so certifi's public `cacert.pem`
+  passes).
+- **`tools/tools.lock.json`**: pins the tools. Every file is downloaded into
+  `build/cache` and checked against its SHA-256 before use, or the build stops. The
+  pinned hashes were checked against the publishers' own checksum files (yt-dlp
+  `SHA2-256SUMS`, FFmpeg-Builds `checksums.sha256`).
+  - yt-dlp **2026.11.23 onedir** (`yt-dlp_win.zip`, onedir is available);
+  - FFmpeg **n9.1 LGPL shared** (FFmpeg-Builds `autobuild-2026-11-30-12-45`; note that
+    BtbN/FFmpeg-Builds moved to the FFmpeg-Builds org);
+  - yt-dlp's `LICENSE` at that tag.
+- **`release/build.mjs`**:
+  - builds `qd-host.exe` with `expectedOrigin` and the version baked in;
+  - builds the extension;
+  - stages tools, licences and the help page;
+  - runs Inno Setup;
+  - writes the update assets `qd-host-<v>.exe`, `extension-<v>.zip` and `SHA256SUMS`.
+- **`installer/QuickDownload.iss`**:
+  - per-user install (`PrivilegesRequired=lowest`) into `%LOCALAPPDATA%\QuickDownload`;
+  - layout: `bin\`, `extension\`, `tools\yt-dlp\`, `tools\ffmpeg\`, `licenses\`,
+    `help\`;
+  - HKCU Native Messaging keys for Chrome, Edge and Brave;
+  - the host manifest is written at install time with the real path, and
+    `allowed_origins` holds only the fixed extension ID;
+  - a running `qd-host` is stopped before files are replaced (its jobs stay in the
+    journal);
+  - English and Thai wizard.
+- **Uninstall**:
+  - removes the program, the tools, `private\`, `updates\`, the host manifest and
+    the registry keys;
+  - asks whether to also remove your history, approved folders and logs (silent
+    uninstall keeps them);
+  - never touches downloaded files;
+  - reminds you to remove the extension from the browser.
+- **Licences** (`licenses\`):
+  - Quick Download (MIT), yt-dlp `LICENSE` (Unlicense) and yt-dlp's
+    `THIRD_PARTY_LICENSES.txt`;
+  - FFmpeg `LICENSE.txt` (LGPL), plus `FFMPEG-NOTICE.txt` with the exact version,
+    build, hash and source and build-script links;
+  - a `README.txt` index.
+- **Setup guide**: `installer/help/index.html`, Thai/English (follows the browser
+  language, with a switch). It shows the real extension folder with a Copy button,
+  and the installer offers to open it when it finishes.
+- **Host**: the tool lookup also searches `tools\yt-dlp\` and `tools\ffmpeg\` under the
+  state folder and next to `bin\` (`config_test.go`).
+- `qd-nmtest -origin`, to talk to an installed (origin-locked) host.
+- README: install, SmartScreen note, release build.
+
+### Verified here
+- `node release/build.mjs` works end to end. Sizes:
+  - installer: **71.0 MB**;
+  - staged: 202.4 MB (bin 7.3, extension 0.7, yt-dlp 39.5, ffmpeg 154.7).
+- A silent install into a scratch folder:
+  - all files are present and the host manifest JSON is correct;
+  - all three HKCU keys point at it;
+  - the installed host answers `hello` with `hostVersion 2.0.0+<commit>`, and finds
+    `tools\yt-dlp\yt-dlp.exe` and `tools\ffmpeg\ffmpeg.exe`;
+  - it refuses a wrong origin;
+  - the bundled yt-dlp reports `2026.11.23`; the bundled ffmpeg is `n9.1` with no
+    `--enable-gpl`.
+- A silent uninstall:
+  - removes the folder, all three registry keys and the Uninstall entry;
+  - the dev registration (`bin\com.quickdownload.host.json`) was restored afterwards.
+
+### Not verified
+- The interactive wizard (Thai and English), the "remove data?" prompt, the guide page
+  opening, and a real browser loading `%LOCALAPPDATA%\QuickDownload\extension`.
+- **Note for you:** installing for real points the three registry keys at the
+  installed host, replacing the dev registration. Run `host\register-v2.ps1` again to
+  switch back to the dev build.

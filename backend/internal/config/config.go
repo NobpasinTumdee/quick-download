@@ -110,16 +110,30 @@ func exeName(base string) string {
 	return base
 }
 
-// toolSearchDirs is the lookup order: next to our own binary first, then a
-// tools/ subfolder, then the download dir's sibling. PATH is consulted last.
+// toolSearchDirs is the lookup order:
+//   - the installed tools (ToolsDir, and the installer's layout next to our
+//     binary: <app>\bin\qd-host.exe with <app>\tools\yt-dlp\ and
+//     <app>\tools\ffmpeg\), each tool in its own folder or flat;
+//   - next to our own binary;
+//   - the working directory (development: bin\, tools\).
+//
+// PATH is consulted last.
 func (c *Config) toolSearchDirs() []string {
 	var dirs []string
+	toolsRoot := func(root string) {
+		dirs = append(dirs, filepath.Join(root, "yt-dlp"), filepath.Join(root, "ffmpeg"), root)
+	}
+	if c.ToolsDir != "" {
+		toolsRoot(c.ToolsDir)
+	}
 	if exe, err := os.Executable(); err == nil {
 		if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 			exe = resolved
 		}
 		base := filepath.Dir(exe)
-		dirs = append(dirs, base, filepath.Join(base, "tools"))
+		toolsRoot(filepath.Join(filepath.Dir(base), "tools"))
+		dirs = append(dirs, base)
+		toolsRoot(filepath.Join(base, "tools"))
 	}
 	if wd, err := os.Getwd(); err == nil {
 		dirs = append(dirs, wd, filepath.Join(wd, "bin"), filepath.Join(wd, "tools"))

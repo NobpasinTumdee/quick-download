@@ -1,5 +1,6 @@
 # build output (also holds the third-party yt-dlp.exe / ffmpeg.exe)
 bin/
+build/
 tools/yt-dlp*
 tools/ffmpeg*
 extension/dist/

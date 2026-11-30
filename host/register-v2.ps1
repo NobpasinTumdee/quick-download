@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Builds qd-host (v2) and registers it for Chrome, Edge and Brave
-    (current user only, no admin). Development use until the Phase 3 installer.
+    (current user only, no admin). Development only: releases use the installer.
 
 .DESCRIPTION
     The v2 extension has a fixed id (from the "key" in extension\manifest.json),
@@ -9,7 +9,6 @@
     chrome-extension://kkdneijeaicbncecdhfjolkodalniecl/ and nothing else.
     The host is also built to refuse any other caller itself.
 
-    The v1 host (com.downloader.app) is left registered; v1 keeps working.
     Undo with: .\register-v2.ps1 -Unregister
 
 .PARAMETER SkipBuild

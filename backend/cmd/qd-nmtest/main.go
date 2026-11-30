@@ -31,13 +31,14 @@ const testOrigin = "chrome-extension://qd-nmtest/"
 
 func main() {
 	full := flag.Bool("snapshots", false, "print job snapshots in full")
+	origin := flag.String("origin", testOrigin, "caller origin to pass (an installed host accepts only the real extension origin)")
 	flag.Parse()
 	if flag.NArg() != 1 {
 		fmt.Fprintln(os.Stderr, "usage: qd-nmtest [-snapshots] path\\to\\qd-host.exe")
 		os.Exit(2)
 	}
 
-	cmd := exec.Command(flag.Arg(0), testOrigin, "--parent-window=0")
+	cmd := exec.Command(flag.Arg(0), *origin, "--parent-window=0")
 	stdin, _ := cmd.StdinPipe()
 	stdout, _ := cmd.StdoutPipe()
 	cmd.Stderr = os.Stderr

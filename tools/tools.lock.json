@@ -1,0 +1,35 @@
+{
+  "_comment": "Pinned third-party tools bundled by the installer. release/build.mjs downloads each file and refuses to build unless its SHA-256 matches. tools-bump.yml proposes updates; never edit a hash by hand without checking it against the publisher's own checksum file.",
+  "tools": {
+    "yt-dlp": {
+      "version": "2026.11.23",
+      "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_win.zip",
+      "sha256": "824860984b96ca01de09f98f7bfd74ed7bbdce72a3340b51af8b9dc5ee037a5f",
+      "checksums": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/SHA2-256SUMS",
+      "layout": "onedir",
+      "installDir": "tools/yt-dlp",
+      "license": "Unlicense",
+      "licenseFiles": ["_internal/THIRD_PARTY_LICENSES.txt"],
+      "source": "https://github.com/yt-dlp/yt-dlp/tree/2026.11.23"
+    },
+    "yt-dlp-license": {
+      "version": "2026.11.23",
+      "url": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.11.23/LICENSE",
+      "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+    },
+    "ffmpeg": {
+      "version": "n9.1-7-gb19b76de55",
+      "build": "FFmpeg-Builds autobuild-2026-11-30-12-45, win64, LGPL, shared",
+      "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-shared-9.1.zip",
+      "sha256": "6a8af335105d39a89a4314b03d913e5e2d37a54301ba3c88e9d4a02b04fdced7",
+      "checksums": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/checksums.sha256",
+      "layout": "shared",
+      "installDir": "tools/ffmpeg",
+      "keep": ["bin/ffmpeg.exe", "bin/ffprobe.exe", "bin/*.dll"],
+      "license": "LGPL-2.1-or-later",
+      "licenseFiles": ["LICENSE.txt"],
+      "source": "https://github.com/FFmpeg/FFmpeg/tree/b19b76de55",
+      "buildScripts": "https://github.com/FFmpeg-Builds/FFmpeg-Builds"
+    }
+  }
+}

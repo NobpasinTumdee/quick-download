@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Quick Download – Set up</title>
+<style>
+  :root { --bg: #f7f8fa; --card: #fff; --text: #1d2330; --muted: #5b6478; --accent: #2563eb; --line: #e3e6ec; --code: #eef1f6; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14171d; --card: #1c2028; --text: #e8ebf1; --muted: #a2abbd; --accent: #6ea8fe; --line: #2c323d; --code: #262b35; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 "Segoe UI", "Leelawadee UI", Tahoma, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 16px 48px; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 1.6rem; margin: 0; }
+  .lang button { border: 1px solid var(--line); background: var(--card); color: var(--text); padding: 4px 12px; border-radius: 6px; cursor: pointer; font: inherit; }
+  .lang button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  .lead { color: var(--muted); margin: 8px 0 24px; }
+  ol { padding: 0; list-style: none; counter-reset: step; margin: 0; }
+  li { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 16px 16px 56px; margin-bottom: 12px; position: relative; counter-increment: step; }
+  li::before { content: counter(step); position: absolute; left: 16px; top: 16px; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 600; font-size: .9rem; }
+  code, .path { background: var(--code); padding: 2px 6px; border-radius: 4px; font-family: Consolas, monospace; font-size: .92em; word-break: break-all; }
+  .copy { margin-left: 6px; border: 1px solid var(--line); background: transparent; color: var(--accent); border-radius: 6px; padding: 1px 8px; cursor: pointer; font: inherit; font-size: .85rem; }
+  .note { color: var(--muted); font-size: .92rem; margin-top: 24px; }
+  [lang="th"] { display: none; }
+  body.th [lang="en"] { display: none; }
+  body.th [lang="th"] { display: revert; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1><span lang="en">Quick Download is installed</span><span lang="th">ติดตั้ง Quick Download แล้ว</span></h1>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-lang="en" aria-pressed="true">English</button>
+      <button type="button" data-lang="th" aria-pressed="false">ไทย</button>
+    </div>
+  </header>
+  <p class="lead">
+    <span lang="en">One step left: load the extension in your browser (Chrome, Edge or Brave). It takes about a minute.</span>
+    <span lang="th">เหลืออีกขั้นเดียว: โหลดส่วนขยายในเบราว์เซอร์ (Chrome, Edge หรือ Brave) ใช้เวลาประมาณหนึ่งนาที</span>
+  </p>
+
+  <ol>
+    <li>
+      <span lang="en">Open the extensions page. Type this into the address bar:</span>
+      <span lang="th">เปิดหน้าส่วนขยาย โดยพิมพ์ในแถบที่อยู่:</span>
+      <br /><code>chrome://extensions</code><button type="button" class="copy" data-copy="chrome://extensions">Copy</button>
+      <br /><small><span lang="en">Edge:</span><span lang="th">Edge:</span> <code>edge://extensions</code> · Brave: <code>brave://extensions</code></small>
+    </li>
+    <li>
+      <span lang="en">Switch on <b>Developer mode</b> (top right, or bottom left in Edge).</span>
+      <span lang="th">เปิด <b>โหมดนักพัฒนาซอฟต์แวร์ (Developer mode)</b> (มุมขวาบน หรือมุมซ้ายล่างใน Edge)</span>
+    </li>
+    <li>
+      <span lang="en">Click <b>Load unpacked</b> and choose this folder:</span>
+      <span lang="th">กด <b>โหลดส่วนขยายที่คลายการแพคแล้ว (Load unpacked)</b> แล้วเลือกโฟลเดอร์นี้:</span>
+      <br /><span class="path" id="ext-path">%LOCALAPPDATA%\QuickDownload\extension</span><button type="button" class="copy" data-copy-from="ext-path">Copy</button>
+      <br /><small>
+        <span lang="en">Tip: paste the path into the folder dialog's address bar.</span>
+        <span lang="th">เคล็ดลับ: วางพาธนี้ในแถบที่อยู่ของหน้าต่างเลือกโฟลเดอร์</span>
+      </small>
+    </li>
+    <li>
+      <span lang="en">Pin Quick Download (the puzzle icon → pin). Open it: the chip at the top should say <b>v2 engine (qd-host …)</b>.</span>
+      <span lang="th">ปักหมุด Quick Download (ไอคอนจิ๊กซอว์ → ปักหมุด) แล้วเปิดดู: ป้ายด้านบนควรแสดง <b>เอนจิน v2 (qd-host …)</b></span>
+    </li>
+  </ol>
+
+  <p class="note">
+    <span lang="en">The browser may show “Disable developer mode extensions” on start-up. Choose to keep it: Quick Download is loaded from your own computer, not the Web Store. Updates arrive through Quick Download itself.
+      Downloads go to <code>Downloads\QuickDownload</code> unless you approve another folder in Settings. Licences: <code>%LOCALAPPDATA%\QuickDownload\licenses</code>.</span>
+    <span lang="th">เบราว์เซอร์อาจแสดงข้อความ “ปิดใช้งานส่วนขยายในโหมดนักพัฒนาซอฟต์แวร์” ตอนเปิด ให้เลือกเก็บไว้ เพราะ Quick Download โหลดจากเครื่องของคุณเอง ไม่ใช่จาก Web Store และอัปเดตผ่าน Quick Download เอง
+      ไฟล์จะถูกบันทึกที่ <code>Downloads\QuickDownload</code> เว้นแต่คุณจะอนุมัติโฟลเดอร์อื่นในการตั้งค่า ใบอนุญาต: <code>%LOCALAPPDATA%\QuickDownload\licenses</code></span>
+  </p>
+</main>
+<script>
+  // The extension folder is next to this page: <app>\help\index.html -> <app>\extension
+  try {
+    if (location.protocol === 'file:') {
+      const parts = decodeURIComponent(location.pathname).replace(/^\/+/, '').split('/');
+      parts.splice(-2, 2, 'extension');
+      document.getElementById('ext-path').textContent = parts.join('\\');
+    }
+  } catch (e) { /* keep the %LOCALAPPDATA% form */ }
+
+  const setLang = (lang) => {
+    document.body.classList.toggle('th', lang === 'th');
+    document.documentElement.lang = lang;
+    document.querySelectorAll('.lang button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
+    document.querySelectorAll('.copy').forEach((b) => { b.textContent = lang === 'th' ? 'คัดลอก' : 'Copy'; });
+  };
+  document.querySelectorAll('.lang button').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
+  setLang((navigator.language || '').toLowerCase().startsWith('th') ? 'th' : 'en');
+
+  document.querySelectorAll('.copy').forEach((b) => b.addEventListener('click', async () => {
+    const text = b.dataset.copy || document.getElementById(b.dataset.copyFrom).textContent;
+    try { await navigator.clipboard.writeText(text); } catch (e) {
+      const r = document.createRange(); r.selectNodeContents(b.previousElementSibling);
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand('copy');
+    }
+    const old = b.textContent; b.textContent = '✓'; setTimeout(() => { b.textContent = old; }, 1200);
+  }));
+</script>
+</body>
+</html>

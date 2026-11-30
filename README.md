@@ -19,6 +19,30 @@ and `ffmpeg`.
 It handles single, user-initiated downloads only: no bulk scraping. DRM-protected
 media is reported, never circumvented.
 
+## Install
+
+1. Run `QuickDownload-Setup-<version>.exe`. It needs no admin rights and installs to
+   `%LOCALAPPDATA%\QuickDownload`, with yt-dlp and an LGPL ffmpeg included.
+2. The setup guide opens (Thai/English). Load
+   `%LOCALAPPDATA%\QuickDownload\extension` with **Load unpacked** in
+   `chrome://extensions` (Developer mode).
+
+Windows SmartScreen may warn that the installer is unrecognised: it is not
+Authenticode-signed. Choose **More info → Run anyway**, or check its SHA-256 against
+`SHA256SUMS` (signed with minisign) on the release page first.
+
+Uninstall from **Settings → Apps**. The uninstaller asks whether to keep your history
+and approved folders; downloaded files are never touched.
+
+## Build a release
+
+```powershell
+node release\build.mjs        # verifies tools.lock.json hashes, builds, runs Inno Setup
+```
+
+Output in `build\out`: the installer, `qd-host-<v>.exe`, `extension-<v>.zip` and
+`SHA256SUMS`. You need Inno Setup 6 for the installer (or pass `--no-installer`).
+
 ## Install (development)
 
 You need Go 1.22+, Node 18+ and Windows 10/11.
@@ -51,6 +75,10 @@ The popup chip should then read "v2 engine (qd-host …)".
 | `backend/internal/procjob` | The kill-on-close job object. |
 | `backend/internal/nativemsg` | Message framing. |
 | `host/register-v2.ps1` | Development registration. |
+| `extension/adapters/` | Site adapter data files (field names, CDN allowlists). See `docs/ADAPTERS.md`. |
+| `installer/` | The Inno Setup script and the Thai/English setup guide. |
+| `release/` | The release build (`build.mjs`). |
+| `tools/tools.lock.json` | Pinned yt-dlp and ffmpeg with SHA-256 hashes. |
 | `docs/PROGRESS.md` | Decisions, phase status, how things work, and test lists. |
 
 ## State and logs
