@@ -41,8 +41,8 @@ Chrome page ──webRequest (headers)──▶ Service Worker ──sendNativeM
 quick-download/
 ├── backend/                        # Go engine — no external dependencies
 │   ├── main.go                     # mode switch: native host ⇄ daemon
-│   ├── detach_windows.go           # spawn the daemon detached (Windows)
-│   ├── detach_unix.go              # spawn the daemon detached (Linux/macOS)
+│   ├── detach_windows.go           # spawn the daemon detached
+│   ├── detach_unix.go              # non-Windows build counterpart (unsupported)
 │   ├── go.mod
 │   ├── internal/
 │   │   ├── config/config.go        # ports, folders, chunk tuning, tool discovery
@@ -74,8 +74,7 @@ quick-download/
 ├── host/
 │   ├── com.downloader.app.json     # host manifest template
 │   ├── install-windows.ps1         # build + write manifest + registry keys
-│   ├── uninstall-windows.ps1
-│   └── install-unix.sh
+│   └── uninstall-windows.ps1
 ├── tools/
 │   ├── README.md                   # where to put yt-dlp / ffmpeg
 │   └── get-tools.ps1               # optional downloader for both (asks first)
@@ -179,17 +178,7 @@ a reloaded extension is not enough.
 
 Files land in `%USERPROFILE%\Downloads`.
 
-## Install (Linux / macOS)
-
-```bash
-cd quick-download
-(cd backend && go build -trimpath -o ../bin/quick-download .)
-(cd extension && npm install && npm run build)
-./host/install-unix.sh <your-32-char-extension-id>
-```
-
-No registry — the manifest is copied into each browser's
-`NativeMessagingHosts/` directory.
+Quick Download supports **Windows only** (Chrome, Edge and Brave).
 
 ---
 
@@ -370,8 +359,7 @@ Three things this had to get right:
   intermediate track; `Merging formats into "…"` names the file the user keeps, and it
   is marked authoritative so a late `Destination:` line cannot overwrite it.
 - **yt-dlp spawns ffmpeg.** `cmd.Process.Kill()` would kill only yt-dlp and leave the
-  muxer holding the output file, so cancel goes through `taskkill /T` on Windows and a
-  process-group signal on Unix.
+  muxer holding the output file, so cancel goes through `taskkill /T`.
 
 `stderr` is drained on its own goroutine — a full pipe buffer would deadlock the child
 — and the last `ERROR:` line becomes the message shown on the card, so a failure reads
@@ -399,10 +387,15 @@ $env:QD_PORT=9000; .\bin\quick-download.exe --daemon
 ## Security notes
 
 - The server listens on `127.0.0.1` only.
-- Non-loopback `Host` headers are rejected (cheap DNS-rebinding defence).
-- The WebSocket endpoint checks `Origin`: only the dashboard itself and
-  `chrome-extension://` / `moz-extension://` pages are accepted. Without this, any
-  website you visit could open a socket to your loopback port.
+- Loopback alone is not protection: any website you visit can send requests to
+  `127.0.0.1`. So every request passes one gate:
+  - non-loopback (and empty) `Host` headers are rejected — DNS-rebinding defence;
+  - a browser `Origin` must be the dashboard itself or an extension page, for the API
+    and the WebSocket alike;
+  - no CORS headers are sent, so other origins can't pass a preflight or read replies;
+  - endpoints that change anything (`enqueue`, `cancel`, `retry`, `clear`, `reveal`)
+    accept only `POST` with `Content-Type: application/json`, which no cross-site
+    form, `<img>` or no-cors request can produce.
 - Filenames are sanitised: path separators, control characters, Windows-reserved
   names (`CON`, `LPT1`, …) and query strings are stripped, so a hostile
   `Content-Disposition` cannot escape the download directory.
@@ -453,7 +446,5 @@ prints a real yt-dlp transcript — one success, one failure whose stderr must s
 - Streaming downloads are single-threaded per file: yt-dlp manages its own concurrency,
   so the 4–8 connection chunking does not apply to them.
 - DRM-protected streams (Widevine/PlayReady) are not downloadable, by design.
-- No quality picker yet — streams take `bv*+ba/b`, i.e. best video + best audio. Change
-  the `-f` argument in `ytdlp.go` for something else.
 - No global bandwidth cap or scheduler.
 

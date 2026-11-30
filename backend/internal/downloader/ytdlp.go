@@ -630,15 +630,6 @@ func (m *Manager) ytDlpArgs(job *Job, tools config.Tools) []string {
 	req := job.req
 	job.mu.RUnlock()
 
-	// ---Add this blog to clean YouTube URLs ---
-	cleanURL := job.URL
-	if strings.Contains(cleanURL, "youtube.com/watch") || strings.Contains(cleanURL, "youtu.be/") {
-		// ถ้ามี &list หรือพารามิเตอร์อื่นๆ ที่ไม่ใช่ v= ให้พยายามตัดออก
-		if idx := strings.Index(cleanURL, "&list="); idx != -1 {
-			cleanURL = cleanURL[:idx]
-		}
-	}
-
 	dir := job.Dir()
 	outTmpl := filepath.Join(dir, "%(title).150B [%(id)s].%(ext)s")
 	if req.Filename != "" {

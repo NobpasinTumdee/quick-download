@@ -1,15 +1,17 @@
 // Package server exposes the local control plane: a small JSON API, the
 // WebSocket progress feed and the embedded GUI.
 //
-// Everything binds to 127.0.0.1 only. On top of that, the WebSocket endpoint
-// checks the Origin header, because any web page you visit can open a
-// WebSocket to a loopback port; the same-origin policy does not stop it.
+// Everything binds to 127.0.0.1 only. That alone protects nothing: any web
+// page you visit can send requests to a loopback port, and the same-origin
+// policy only stops it from READING the answer, not from causing side effects.
+// See withGuard and mutating for what actually keeps other sites out.
 package server
 
 import (
 	"encoding/json"
 	"io/fs"
 	"log"
+	"mime"
 	"net/http"
 	"os/exec"
 	"path/filepath"
@@ -42,45 +44,77 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/health", s.handleHealth)
 	mux.HandleFunc("/api/tools", s.handleTools)
 	mux.HandleFunc("/api/downloads", s.handleDownloads)
-	mux.HandleFunc("/api/enqueue", s.handleEnqueue)
-	mux.HandleFunc("/api/cancel", s.handleCancel)
-	mux.HandleFunc("/api/retry", s.handleRetry)
-	mux.HandleFunc("/api/clear", s.handleClear)
-	mux.HandleFunc("/api/reveal", s.handleReveal)
+	mux.HandleFunc("/api/enqueue", mutating(s.handleEnqueue))
+	mux.HandleFunc("/api/cancel", mutating(s.handleCancel))
+	mux.HandleFunc("/api/retry", mutating(s.handleRetry))
+	mux.HandleFunc("/api/clear", mutating(s.handleClear))
+	mux.HandleFunc("/api/reveal", mutating(s.handleReveal))
 	mux.HandleFunc("/ws", s.handleWS)
 
 	if s.web != nil {
 		mux.Handle("/", http.FileServer(http.FS(s.web)))
 	}
-	return s.withCommonHeaders(mux)
+	return s.withGuard(mux)
 }
 
-// withCommonHeaders adds permissive CORS for the extension (which lives on a
-// chrome-extension:// origin) and blocks non-loopback Host headers, which is a
-// cheap defence against DNS rebinding.
-func (s *Server) withCommonHeaders(next http.Handler) http.Handler {
+// withGuard is the gate every request passes:
+//
+//   - a non-loopback Host header is refused, which defeats DNS rebinding;
+//   - a browser Origin must be the dashboard itself or an extension page.
+//     Browsers attach Origin to every cross-origin request that could change
+//     anything (all POSTs, every CORS fetch, WebSocket upgrades), so a random
+//     website is turned away before any handler runs;
+//   - no CORS headers are ever sent, so another origin can neither pass a
+//     preflight nor read a response.
+//
+// The host relay and other native clients send no Origin and are let through.
+func (s *Server) withGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host := r.Host
-		if i := strings.LastIndex(host, ":"); i > 0 {
-			host = host[:i]
-		}
-		host = strings.Trim(host, "[]")
-		switch host {
-		case "127.0.0.1", "localhost", "::1", "":
-		default:
+		if !hostAllowed(r.Host) {
 			http.Error(w, "forbidden host", http.StatusForbidden)
 			return
 		}
-
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusNoContent)
+		if !originAllowed(r.Header.Get("Origin"), s.cfg.Port) {
+			http.Error(w, "origin not allowed", http.StatusForbidden)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// hostAllowed accepts only the loopback names the server is reachable under.
+// An empty Host (an HTTP/1.0 request) is refused: nothing we ship sends one.
+func hostAllowed(hostport string) bool {
+	host := hostport
+	if i := strings.LastIndex(host, ":"); i > 0 && !strings.HasSuffix(host, "]") {
+		host = host[:i]
+	}
+	switch strings.Trim(host, "[]") {
+	case "127.0.0.1", "localhost", "::1":
+		return true
+	}
+	return false
+}
+
+// mutating guards an endpoint that changes state.
+//
+// POST only, so an <img src> or a link cannot trigger it. A JSON body only,
+// because that is the one thing a cross-origin page cannot send without a
+// CORS preflight - and this server never approves one. Plain HTML forms and
+// no-cors fetches are limited to text/plain, urlencoded and multipart bodies.
+func mutating(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", http.MethodPost)
+			writeErr(w, http.StatusMethodNotAllowed, "POST only")
+			return
+		}
+		if ct, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || ct != "application/json" {
+			writeErr(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+			return
+		}
+		h(w, r)
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -118,10 +152,6 @@ func (s *Server) handleDownloads(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleEnqueue(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeErr(w, http.StatusMethodNotAllowed, "POST only")
-		return
-	}
 	var req downloader.Request
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
@@ -214,11 +244,9 @@ func writeErr(w http.ResponseWriter, code int, msg string) {
 // WebSocket endpoint + hub
 // ---------------------------------------------------------------------------
 
+// handleWS needs no Origin check of its own: withGuard has already applied it,
+// and that check is what stops any website from opening this socket.
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
-	if !originAllowed(r.Header.Get("Origin"), s.cfg.Port) {
-		http.Error(w, "origin not allowed", http.StatusForbidden)
-		return
-	}
 	conn, err := upgrade(w, r)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)

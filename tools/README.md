@@ -22,10 +22,6 @@ is running — no restart needed. Check what it found at
 | yt-dlp | <https://github.com/yt-dlp/yt-dlp/releases/latest> → `yt-dlp.exe` | single file, no install |
 | ffmpeg | <https://www.gyan.dev/ffmpeg/builds/> → "release essentials" | take `ffmpeg.exe` out of `bin/` in the zip |
 
-On Linux/macOS: `pipx install yt-dlp` (or your package manager) plus
-`apt install ffmpeg` / `brew install ffmpeg`, then they are on `PATH` and this
-folder stays empty.
-
 ## Recommended layout
 
 ```

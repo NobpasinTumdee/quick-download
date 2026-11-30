@@ -71,24 +71,6 @@ func TestKindEngine(t *testing.T) {
 	}
 }
 
-func TestIsSegment(t *testing.T) {
-	segments := []string{
-		"https://cdn.example/seg00001.ts",
-		"https://cdn.example/chunk_5.m4s",
-		"https://cdn.example/audio.cmfa",
-	}
-	for _, u := range segments {
-		if !IsSegment(u) {
-			t.Errorf("%s should be recognised as a segment", u)
-		}
-	}
-	for _, u := range []string{"https://cdn.example/master.m3u8", "https://cdn.example/clip.mp4"} {
-		if IsSegment(u) {
-			t.Errorf("%s should NOT be a segment", u)
-		}
-	}
-}
-
 func TestParseNum(t *testing.T) {
 	cases := map[string]float64{
 		"1024": 1024, "0": 0, "12.5": 12.5,

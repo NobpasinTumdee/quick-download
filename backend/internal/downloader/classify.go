@@ -131,18 +131,3 @@ func Classify(rawURL, mime, hint string) Kind {
 	// and falls back gracefully, so this is the conservative choice.
 	return KindDirect
 }
-
-// IsSegment reports whether a URL is an individual HLS/DASH segment rather
-// than a manifest. Segments are useless on their own — the sniffer must ignore
-// them or the popup fills with thousands of 4-second fragments.
-func IsSegment(rawURL string) bool {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return false
-	}
-	switch strings.ToLower(path.Ext(u.Path)) {
-	case ".ts", ".m4s", ".cmfv", ".cmfa", ".aac", ".vtt":
-		return true
-	}
-	return false
-}

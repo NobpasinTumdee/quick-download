@@ -285,7 +285,7 @@ async function startDownload(
   return response;
 }
 
-/** Failures surface in the popup and the log; no notifications permission needed. */
+/** Failures surface in the popup and the log. */
 function reportProblem(title: string, message: string): void {
   console.info(`[quick-download] ${title}: ${message}`);
 }
@@ -313,7 +313,7 @@ function labelFor(streamType: StreamType, kind: MediaKind): string | undefined {
     case 'site':
       return 'page extract';
     default:
-      return kind === 'image' ? undefined : undefined;
+      return undefined;
   }
 }
 

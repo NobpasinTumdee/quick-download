@@ -5,6 +5,11 @@ tools/ffmpeg*
 extension/dist/
 extension/node_modules/
 
+# release artifacts belong on GitHub Releases, never in git history
+QuickDownload-Release.zip
+ReleaseTemp/
+*.crx
+
 # generated host manifest (contains machine-specific paths and your extension id)
 host/com.downloader.app.local.json
 
