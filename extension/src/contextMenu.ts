@@ -186,7 +186,7 @@ export interface ContextMenuDeps {
   /** The one path to the engine, so cookies, folder and quality all apply. */
   startDownload(
     url: string,
-    opts: { pageUrl?: string; kind?: StreamType; title?: string },
+    opts: { pageUrl?: string; kind?: StreamType; title?: string; tabId?: number },
   ): Promise<HostReply>;
   openDownloadsPage(): Promise<void>;
   /** Links around the element last right-clicked in that frame. */
@@ -244,6 +244,7 @@ export async function handleContextClick(
     pageUrl: tab?.url ?? info.pageUrl,
     kind: target.kind,
     title: tab?.title,
+    tabId: tab?.id,
   });
 
   if (response.ok) {

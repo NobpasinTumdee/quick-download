@@ -1,10 +1,7 @@
-// Package config holds every tunable of the engine in one place so that the
-// native-messaging host process and the daemon process always agree on the
-// port, the download folder and the log location.
+// Package config holds every tunable of the host in one place.
 package config
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,22 +10,18 @@ import (
 )
 
 const (
-	// AppName is used for the config/log folder name.
-	AppName = "quick-download"
-	// Version is reported by /api/health and `quick-download --version`.
-	Version = "1.0.0"
-	// HostName must match the "name" field of the native messaging manifest.
-	HostName = "com.downloader.app"
+	// Version goes into the fallback User-Agent. qd-host reports its own
+	// build version (main.version) in hello.
+	Version = "2.0.0"
 )
 
-// Config is the resolved runtime configuration.
+// Config is the resolved runtime configuration of the host.
 type Config struct {
-	Host              string // loopback interface only - never 0.0.0.0
-	Port              int    // local API/WebSocket port
-	DownloadDir       string // where finished files land
+	DownloadDir       string // the default approved folder
 	TempDir           string // where .part files live while downloading
-	LogDir            string // rotating-ish plain log files
-	PrivateDir        string // short-lived secrets (cookies.txt); "" = LogDir\private
+	LogDir            string // host.log
+	PrivateDir        string // short-lived secrets (cookies.txt); "" = LogDirprivate
+	ToolsDir          string // updated tools (yt-dlp, JS runtime); searched first
 	MaxChunks         int    // upper bound of parallel connections per file
 	MinChunkSize      int64  // do not split below this size
 	MaxConcurrentJobs int    // how many files download at the same time
@@ -36,55 +29,11 @@ type Config struct {
 	UserAgent         string // fallback UA when the extension does not send one
 }
 
-// Load builds the configuration from defaults + environment overrides.
-// Environment overrides are handy because Chrome starts the host process for
-// us and we cannot pass command line flags from the extension.
-func Load() *Config {
-	c := &Config{
-		Host:              "127.0.0.1",
-		Port:              9090,
-		MaxChunks:         8,
-		MinChunkSize:      1 << 20, // 1 MiB
-		MaxConcurrentJobs: 3,
-		MaxRetries:        4,
-		UserAgent:         "QuickDownload/" + Version,
-	}
-
-	if v := os.Getenv("QD_PORT"); v != "" {
-		if p, err := strconv.Atoi(v); err == nil && p > 0 && p < 65536 {
-			c.Port = p
-		}
-	}
-	if v := os.Getenv("QD_CHUNKS"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			c.MaxChunks = clamp(n, 1, 16)
-		}
-	}
-	if v := os.Getenv("QD_JOBS"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			c.MaxConcurrentJobs = clamp(n, 1, 10)
-		}
-	}
-
-	c.DownloadDir = os.Getenv("QD_DIR")
-	if c.DownloadDir == "" {
-		c.DownloadDir = defaultDownloadDir()
-	}
-	c.TempDir = filepath.Join(c.DownloadDir, ".qd-parts")
-	c.LogDir = defaultLogDir()
-
-	_ = os.MkdirAll(c.DownloadDir, 0o755)
-	_ = os.MkdirAll(c.TempDir, 0o755)
-	_ = os.MkdirAll(c.LogDir, 0o755)
-	return c
-}
-
-// ForHost builds the configuration of the v2 Native Messaging host. Unlike
-// Load it creates nothing in the download folder: v2 writes only into folders
-// the user approved, and keeps its own state under base.
+// ForHost builds the configuration of the Native Messaging host. It creates
+// nothing in the download folder: the host writes only into folders the user
+// approved, and keeps its own state under base.
 func ForHost(base, downloadDir string) *Config {
 	c := &Config{
-		Host:              "127.0.0.1",
 		MaxChunks:         8,
 		MinChunkSize:      1 << 20,
 		MaxConcurrentJobs: 3,
@@ -93,6 +42,7 @@ func ForHost(base, downloadDir string) *Config {
 		DownloadDir:       downloadDir,
 		LogDir:            filepath.Join(base, "logs"),
 		PrivateDir:        filepath.Join(base, "private"),
+		ToolsDir:          filepath.Join(base, "tools"),
 	}
 	c.TempDir = filepath.Join(downloadDir, ".qd-parts")
 	if v := os.Getenv("QD_CHUNKS"); v != "" {
@@ -110,42 +60,12 @@ func ForHost(base, downloadDir string) *Config {
 	return c
 }
 
-// Addr is the listen address of the local server.
-func (c *Config) Addr() string { return fmt.Sprintf("%s:%d", c.Host, c.Port) }
-
-// BaseURL is what the GUI and the host process talk to.
-func (c *Config) BaseURL() string { return fmt.Sprintf("http://127.0.0.1:%d", c.Port) }
-
 // PrivateDirOrDefault is where cookie files are written.
 func (c *Config) PrivateDirOrDefault() string {
 	if c.PrivateDir != "" {
 		return c.PrivateDir
 	}
 	return filepath.Join(c.LogDir, "private")
-}
-
-// OpenLog opens (append mode) a log file for the given role: "host" or "daemon".
-// The native messaging host MUST NOT write anything to stdout that is not a
-// framed message, so every diagnostic goes to this file instead.
-func (c *Config) OpenLog(role string) (*os.File, error) {
-	p := filepath.Join(c.LogDir, AppName+"-"+role+".log")
-	return os.OpenFile(p, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-}
-
-func defaultDownloadDir() string {
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		return filepath.Join(os.TempDir(), AppName)
-	}
-	return filepath.Join(home, "Downloads")
-}
-
-func defaultLogDir() string {
-	base, err := os.UserConfigDir()
-	if err != nil || base == "" {
-		base = os.TempDir()
-	}
-	return filepath.Join(base, AppName)
 }
 
 func clamp(v, lo, hi int) int {

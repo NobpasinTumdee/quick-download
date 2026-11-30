@@ -236,7 +236,7 @@ test('a queued download tells the user immediately', async () => {
 
   assert.deepEqual(calls, [[
     'https://cdn.example.com/Great%20Clip.mp4',
-    { pageUrl: 'https://example.com/watch', kind: undefined, title: 'Watch' },
+    { pageUrl: 'https://example.com/watch', kind: undefined, title: 'Watch', tabId: undefined },
   ]]);
   assert.equal(created[0].title, 'Download queued');
   assert.equal(created[0].message, 'Great Clip.mp4');

@@ -190,7 +190,6 @@ func (j *Journal) compact() error {
 
 // scrub removes credentials before anything touches the disk.
 func scrub(r downloader.JobRecord) downloader.JobRecord {
-	r.Request.Cookie = ""
 	r.Request.Cookies = nil
 	return r
 }

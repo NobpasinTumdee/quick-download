@@ -568,8 +568,6 @@ func (m *Manager) newRequest(ctx context.Context, method string, job *Job) (*htt
 		if h := cookiefile.HeaderFor(job.URL, r.Cookies); h != "" {
 			req.Header.Set("Cookie", h)
 		}
-	} else if r.Cookie != "" {
-		req.Header.Set("Cookie", r.Cookie)
 	}
 	return req, nil
 }

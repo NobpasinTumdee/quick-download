@@ -731,7 +731,7 @@ func (m *Manager) ytDlpArgs(job *Job, tools config.Tools, cookieFile string) []s
 	// A cookie file (v2) wins over the v1 header: it carries domains, and it
 	// keeps the session off the command line, where any process of the same
 	// user could read it.
-	if cookieFile != "" || req.Cookie != "" || sendBrowserIdentity(target) {
+	if cookieFile != "" || sendBrowserIdentity(target) {
 		if req.UserAgent != "" {
 			args = append(args, "--user-agent", req.UserAgent)
 		}
@@ -740,9 +740,6 @@ func (m *Manager) ytDlpArgs(job *Job, tools config.Tools, cookieFile string) []s
 		}
 		if cookieFile != "" {
 			args = append(args, "--cookies", cookieFile)
-		} else if req.Cookie != "" {
-			// One header for every request yt-dlp makes for this job.
-			args = append(args, "--add-header", "Cookie:"+req.Cookie)
 		}
 	} else {
 		log.Printf("job %s: YouTube and no allowlisted cookie - sending no browser identity", job.ID)

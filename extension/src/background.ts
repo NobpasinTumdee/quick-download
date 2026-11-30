@@ -256,13 +256,30 @@ async function alreadyNotified(id: string): Promise<boolean> {
  * are sent with their domains: the host's HTTP engine sends each cookie only
  * where it belongs, and yt-dlp gets them as a private cookies.txt.
  */
-async function cookiesFor(settings: Settings, url: string, pageUrl?: string): Promise<HostCookie[]> {
+/**
+ * The cookie store a tab uses. An incognito tab (or a profile's other store)
+ * has its own cookies: reading the default store there would send the wrong
+ * session, or none - which is how a logged-in Instagram story fails with
+ * "You need to log in".
+ */
+async function storeIdFor(tabId: number | undefined): Promise<string | undefined> {
+  if (tabId === undefined || tabId < 0) return undefined;
+  try {
+    const stores = await chrome.cookies.getAllCookieStores();
+    return stores.find((s) => s.tabIds.includes(tabId))?.id;
+  } catch {
+    return undefined;
+  }
+}
+
+async function cookiesFor(settings: Settings, url: string, pageUrl?: string, tabId?: number): Promise<HostCookie[]> {
+  const storeId = await storeIdFor(tabId);
   const allowlist = settings.cookieAllowlist ?? [];
   const targets = [url, pageUrl].filter((u): u is string => !!u && hostInList(u, allowlist));
   const out = new Map<string, HostCookie>();
   for (const target of targets) {
     try {
-      for (const c of await chrome.cookies.getAll({ url: target })) {
+      for (const c of await chrome.cookies.getAll(storeId ? { url: target, storeId } : { url: target })) {
         out.set(`${c.domain}|${c.path}|${c.name}`, {
           domain: c.domain,
           hostOnly: c.hostOnly,
@@ -287,14 +304,23 @@ async function cookiesFor(settings: Settings, url: string, pageUrl?: string): Pr
  */
 async function startDownload(
   url: string,
-  opts: { filename?: string; pageUrl?: string; kind?: StreamType; mime?: string; title?: string; quality?: Quality } = {},
+  opts: {
+    filename?: string;
+    pageUrl?: string;
+    kind?: StreamType;
+    mime?: string;
+    title?: string;
+    quality?: Quality;
+    /** The tab it came from, so its own cookie store is used. */
+    tabId?: number;
+  } = {},
 ): Promise<HostReply> {
   const settings = await getSettings();
   const request: DownloadRequest = {
     url,
     filename: opts.filename,
     referrer: opts.pageUrl,
-    cookies: await cookiesFor(settings, url, opts.pageUrl),
+    cookies: await cookiesFor(settings, url, opts.pageUrl, opts.tabId),
     userAgent: navigator.userAgent,
     kind: opts.kind ?? classify(url, opts.mime ?? ''),
     mime: opts.mime,
@@ -704,7 +730,7 @@ chrome.runtime.onConnect.addListener((port) => {
 // UI requests
 // ---------------------------------------------------------------------------
 
-chrome.runtime.onMessage.addListener((message: UiMessage, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((message: UiMessage, sender, sendResponse) => {
   void (async () => {
     switch (message.kind) {
       case 'list': {
@@ -729,6 +755,7 @@ chrome.runtime.onMessage.addListener((message: UiMessage, _sender, sendResponse)
             mime: message.item.mime,
             title: message.item.pageTitle || message.item.filename,
             quality: message.quality,
+            tabId: message.item.tabId,
           }),
         );
         break;
@@ -776,7 +803,9 @@ chrome.runtime.onMessage.addListener((message: UiMessage, _sender, sendResponse)
           sendResponse({ ok: false, errorCode: ERROR_NEED_PERMALINK } satisfies HostReply);
           break;
         }
-        sendResponse(await startDownload(page.url, { pageUrl: page.url, kind: 'site', title: page.pageTitle }));
+        sendResponse(
+          await startDownload(page.url, { pageUrl: page.url, kind: 'site', title: page.pageTitle, tabId: message.tabId }),
+        );
         break;
       }
 
@@ -787,7 +816,12 @@ chrome.runtime.onMessage.addListener((message: UiMessage, _sender, sendResponse)
           break;
         }
         sendResponse(
-          await startDownload(target.url, { pageUrl: message.pageUrl, kind: target.kind, title: message.title }),
+          await startDownload(target.url, {
+            pageUrl: message.pageUrl,
+            kind: target.kind,
+            title: message.title,
+            tabId: sender.tab?.id,
+          }),
         );
         break;
       }

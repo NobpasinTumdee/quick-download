@@ -1,6 +1,7 @@
 package downloader
 
 import (
+	"github.com/quick-download/backend/internal/cookiefile"
 	"os"
 	"path/filepath"
 	"strings"
@@ -180,7 +181,7 @@ func TestCookiePolicy(t *testing.T) {
 	}
 	dir := t.TempDir()
 
-	withCookie := Request{UserAgent: "UA/1", Referrer: "https://page/", Cookie: "SID=abc"}
+	withCookie := Request{UserAgent: "UA/1", Referrer: "https://page/", Cookies: []cookiefile.Cookie{{Domain: ".example.com", Path: "/", Name: "SID", Value: "abc"}}}
 	noCookie := Request{UserAgent: "UA/1", Referrer: "https://page/"}
 
 	cases := []struct {
@@ -221,9 +222,13 @@ func TestCookiePolicy(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			job := &Job{ID: "c", URL: tc.url, dir: dir, req: tc.req}
-			joined := strings.Join(mgr.ytDlpArgs(job, tools, ""), " ")
+			cookieFile := ""
+			if len(tc.req.Cookies) > 0 {
+				cookieFile = "cookies-x.txt"
+			}
+			joined := strings.Join(mgr.ytDlpArgs(job, tools, cookieFile), " ")
 
-			if got := strings.Contains(joined, "Cookie:SID=abc"); got != tc.wantCookie {
+			if got := strings.Contains(joined, "--cookies "+cookieFile) && cookieFile != ""; got != tc.wantCookie {
 				t.Errorf("cookie present = %v, want %v\n%s", got, tc.wantCookie, joined)
 			}
 			if got := strings.Contains(joined, "--user-agent"); got != tc.wantUA {

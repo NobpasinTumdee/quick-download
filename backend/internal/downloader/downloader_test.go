@@ -22,8 +22,6 @@ func testConfig(t *testing.T) *config.Config {
 	t.Helper()
 	dir := t.TempDir()
 	return &config.Config{
-		Host:              "127.0.0.1",
-		Port:              0,
 		DownloadDir:       dir,
 		TempDir:           filepath.Join(dir, ".parts"),
 		LogDir:            dir,

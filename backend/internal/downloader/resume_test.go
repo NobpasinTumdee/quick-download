@@ -307,9 +307,8 @@ func TestYtDlpCookieFileLifecycle(t *testing.T) {
 			go mgr.Run(ctx)
 
 			job, err := mgr.Enqueue(Request{
-				URL:    "https://www.instagram.com/reel/abc/",
-				Kind:   "site",
-				Cookie: "legacy=HEADER",
+				URL:  "https://www.instagram.com/reel/abc/",
+				Kind: "site",
 				Cookies: []cookiefile.Cookie{
 					{Domain: ".instagram.com", Path: "/", Secure: true, Name: "sessionid", Value: "TOPSECRET"},
 				},

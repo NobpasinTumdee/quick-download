@@ -37,10 +37,7 @@ type Request struct {
 	URL      string `json:"url"`
 	Filename string `json:"filename,omitempty"`
 	Referrer string `json:"referrer,omitempty"`
-	// Cookie is a ready-made Cookie header (the v1 extension sends this).
-	Cookie string `json:"cookie,omitempty"`
-	// Cookies are structured browser cookies (v2). They win over Cookie: the
-	// HTTP engine matches them per request and yt-dlp receives them as a
+	// Cookies are structured browser cookies. The HTTP engine matches them per request and yt-dlp receives them as a
 	// private cookies.txt instead of on its command line.
 	Cookies []cookiefile.Cookie `json:"cookies,omitempty"`
 	// Kind is the extension's classification hint ("hls", "dash", "site",

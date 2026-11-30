@@ -591,7 +591,6 @@ func TestBrowserHeadersOnlyForNonYouTube(t *testing.T) {
 	req := Request{
 		UserAgent: "Mozilla/5.0 TestBrowser",
 		Referrer:  "https://example.com/watch",
-		Cookie:    "SID=secret; HSID=alsosecret",
 	}
 	// What the extension actually sends for YouTube: the allowlist collected
 	// nothing, so the cookie field is empty.
@@ -616,15 +615,12 @@ func TestBrowserHeadersOnlyForNonYouTube(t *testing.T) {
 
 	t.Run("other sites still get all three", func(t *testing.T) {
 		job := &Job{ID: "o", URL: "https://cdn.example.com/live/master.m3u8", req: req}
-		args := mgr.ytDlpArgs(job, tools, "")
+		args := mgr.ytDlpArgs(job, tools, "cookies-x.txt")
 		joined := strings.Join(args, " ")
-		for _, required := range []string{"--user-agent", "--referer", "--add-header"} {
+		for _, required := range []string{"--user-agent", "--referer", "--cookies"} {
 			if !strings.Contains(joined, required) {
 				t.Errorf("non-YouTube args must contain %q:\n%s", required, joined)
 			}
-		}
-		if !strings.Contains(joined, "Cookie:SID=secret; HSID=alsosecret") {
-			t.Errorf("cookie header missing for a non-YouTube site:\n%s", joined)
 		}
 	})
 

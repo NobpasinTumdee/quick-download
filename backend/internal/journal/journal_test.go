@@ -17,7 +17,6 @@ func rec(id string, state downloader.State, created int64) downloader.JobRecord 
 		CreatedAt: created,
 		Request: downloader.Request{
 			URL:     "https://example.com/" + id,
-			Cookie:  "sessionid=SECRET",
 			Cookies: []cookiefile.Cookie{{Domain: ".example.com", Name: "sessionid", Value: "SECRET"}},
 		},
 	}

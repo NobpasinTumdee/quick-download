@@ -37,7 +37,7 @@ where each phase stands. Work happens on the `v2` branch.
 |---|---|
 | 0 — Safety & hygiene | Done, approved |
 | 1 — Host core | Done, approved |
-| 2 — Extension core | Done, awaiting approval |
+| 2 — Extension core | Done; v1 removed |
 | 3 — Installer & tools | Not started |
 | 4 — Updates | Not started (verification gate first) |
 | 5 — Site adapters | Not started (live-traffic verification gate first) |
@@ -500,3 +500,25 @@ build step that assembles a clean `extension\dist\` (or a build output folder)
 containing only `manifest.json`, `_locales`, `icons`, `panel.*`, `rules.json`,
 `src\content.css` and the compiled JS without source maps. That folder is what gets
 loaded and released, and the key/ID stays the same.
+
+### Phase 2 close-out: v1 removed (2026-11-30)
+
+- `main` is tagged **`v1-final`** (a local tag, `0d03538`). v1 lives on there.
+- Removed from the repo:
+  - the v1 daemon (`backend/main.go`, `detach_*.go`);
+  - the `:9090` API and WebSocket (`internal/server`);
+  - the dashboard (`backend/web`);
+  - `host/install-windows.ps1`, `uninstall-windows.ps1` and `com.downloader.app.json`;
+  - `build.ps1`, `build_release.bat`, `init_project.bat`, `update.bat` and
+    `tools/get-tools.ps1`;
+  - the v1-only config (port, `Load`, log files) and the v1 `Cookie` header string.
+    There is now one cookie path: structured cookies.
+- On this machine:
+  - The v1 daemon (`C:\QuickDownload\bin\quick-download.exe`) is stopped.
+  - The `com.downloader.app` keys for Chrome, Edge, Brave and Chromium are removed.
+  - `C:\QuickDownload` itself was left in place; you can delete it by hand.
+- Cookie re-check: every entry point collects cookies for the URL and its page. One
+  gap was fixed: cookies are now read from **the cookie store of the tab** the
+  download came from. An incognito tab has its own store, so reading the default
+  store sent no `sessionid`. Paste-a-URL and Resume/Retry have no tab, so they use
+  the default store.
