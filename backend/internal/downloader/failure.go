@@ -80,6 +80,9 @@ var ytDlpHTTPErrorRe = regexp.MustCompile(`HTTP Error (\d{3})`)
 
 // failureCode classifies a failed job for the UI.
 func failureCode(rawURL string, err error) string {
+	if isDRMError(err) {
+		return CodeDRM
+	}
 	code := 0
 	var se *StatusError
 	if errors.As(err, &se) {

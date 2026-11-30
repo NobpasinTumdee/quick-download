@@ -1,0 +1,46 @@
+{
+  "site": "x",
+  "label": "X",
+  "verified": false,
+  "status": "[Unverified] Field names are from public knowledge of X's GraphQL tweet objects (legacy.extended_entities), not yet checked against live traffic. Use Settings > Site adapters > debug capture to record the real shapes.",
+  "hosts": ["x.com", "twitter.com"],
+  "cdnHosts": ["video.twimg.com", "pbs.twimg.com"],
+  "hook": {
+    "requestPatterns": [
+      "^/i/api/graphql/[^/]+/(TweetDetail|TweetResultByRestId|HomeTimeline|HomeLatestTimeline|UserTweets|UserTweetsAndReplies|UserMedia|SearchTimeline|ListLatestTweetsTimeline|Likes|Bookmarks|CommunityTweetsTimeline)$"
+    ],
+    "denyRequestPatterns": ["/dm", "DM", "/i/api/1\\.1/dm"],
+    "denyPagePaths": ["^/messages", "^/i/chat", "^/settings", "^/i/flow"],
+    "friendlyNameDeny": "DM|Message|Inbox|Conversation|Settings|Account",
+    "markers": ["extended_entities"],
+    "embeddedSelectors": [],
+    "embeddedMarkers": [],
+    "maxBodyBytes": 6291456
+  },
+  "permalinkKeys": ["/status/(\\d+)"],
+  "storyPage": "",
+  "permalinks": {
+    "post": "https://x.com/i/status/{id}"
+  },
+  "fields": {
+    "extendedEntities": "extended_entities",
+    "media": "media",
+    "type": "type",
+    "videoTypes": "video,animated_gif",
+    "photoTypes": "photo",
+    "videoInfo": "video_info",
+    "variants": "variants",
+    "contentType": "content_type",
+    "progressiveType": "video/mp4",
+    "bitrate": "bitrate",
+    "url": "url",
+    "durationMs": "duration_millis",
+    "mediaUrl": "media_url_https",
+    "photoSuffix": "?name=orig",
+    "expandedUrl": "expanded_url",
+    "idStr": "id_str",
+    "originalInfo": "original_info",
+    "width": "width",
+    "height": "height"
+  }
+}

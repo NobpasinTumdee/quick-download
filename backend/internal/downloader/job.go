@@ -58,6 +58,12 @@ type Request struct {
 	// UserAgent should mirror the browser's UA so that servers which gate on
 	// it hand us the same bytes they handed the page.
 	UserAgent string `json:"userAgent,omitempty"`
+	// AudioURL is the audio track of a "pair" job (URL is the video track).
+	AudioURL string `json:"audioUrl,omitempty"`
+	// FallbackURL is the post page a site adapter found the media on. If the
+	// adapter's direct download fails, the job is retried once with yt-dlp on
+	// this page.
+	FallbackURL string `json:"fallbackUrl,omitempty"`
 }
 
 // Chunk is one byte range handled by exactly one goroutine.
@@ -105,6 +111,8 @@ type Job struct {
 	resume       *JobRecord
 	// resumeMode is what a Resume would do; set when the job is interrupted.
 	resumeMode string
+	// fellBack is set once the job has switched to its yt-dlp FallbackURL.
+	fellBack bool
 	// savedBytes is the progress recorded by an earlier session (adopted jobs).
 	savedBytes int64
 	speed      float64 // bytes/sec, exponentially smoothed

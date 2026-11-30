@@ -409,5 +409,50 @@
   },
   "actionDeleteConfirm": {
     "message": "ลบไฟล์ที่ค้างอยู่?"
+  },
+  "errDrm": {
+    "message": "มีการป้องกัน DRM – ดาวน์โหลดไม่ได้"
+  },
+  "btnDrm": {
+    "message": "DRM"
+  },
+  "badgePair": {
+    "message": "ภาพ+เสียง"
+  },
+  "adapter_instagram": {
+    "message": "Instagram"
+  },
+  "adapter_facebook": {
+    "message": "Facebook"
+  },
+  "adapter_x": {
+    "message": "X"
+  },
+  "adapter_tiktok": {
+    "message": "TikTok"
+  },
+  "settingsAdapters": {
+    "message": "ตัวอ่านเว็บไซต์"
+  },
+  "settingAdapters": {
+    "message": "อ่านสื่อจากหน้า Instagram, Facebook, X และ TikTok โดยตรง"
+  },
+  "adapterUnverified": {
+    "message": "ยังไม่ได้ตรวจกับเว็บไซต์จริง: $1 หากหาไม่พบ จะใช้ yt-dlp แทน"
+  },
+  "adapterVerified": {
+    "message": "ตรวจตัวอ่านทุกตัวกับเว็บไซต์จริงแล้ว"
+  },
+  "settingAdapterCapture": {
+    "message": "ดีบัก: บันทึกโครงสร้างข้อมูลของเว็บไซต์ (ไม่มีค่าข้อมูล ไม่มีคุกกี้)"
+  },
+  "captureExport": {
+    "message": "ส่งออกข้อมูลที่บันทึก"
+  },
+  "captureClear": {
+    "message": "ล้าง"
+  },
+  "captureCount": {
+    "message": "บันทึกแล้ว $1 รายการ"
   }
 }

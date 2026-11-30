@@ -7,8 +7,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { normaliseUrl } from '../dist/progress.js';
-import { youTubeThumbnail, youTubeVideoId } from '../dist/filters.js';
+import { normaliseUrl } from '../dist/js/progress.js';
+import { youTubeThumbnail, youTubeVideoId } from '../dist/js/filters.js';
 
 test('a sniffed YouTube URL matches the engine job after cleaning', () => {
   // The popup shows the page URL as the user sees it; the engine strips the

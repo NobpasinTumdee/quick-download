@@ -642,6 +642,7 @@ interface ScannedMediaLocal {
         streamType: target.streamType,
         // Only needed for a blob: video, where the post link decides.
         links: target.streamType === 'site' ? linkLevels(video) : undefined,
+        duration: Number.isFinite(video.duration) ? video.duration : undefined,
       })) as { ok?: boolean; error?: string } | undefined;
 
       setState(response?.ok ? 'done' : 'fail');

@@ -140,6 +140,11 @@ func (m *Manager) worker(ctx context.Context, id int) {
 			log.Printf("job %s cookies: %s", job.ID, cookiefile.Summary(job.req.Cookies))
 			m.running.Add(1)
 			m.execute(ctx, job)
+			if m.fallBack(job) {
+				m.persist(job)
+				m.Broadcast()
+				m.execute(ctx, job)
+			}
 			m.persist(job)
 			m.running.Add(-1)
 			m.Broadcast()
@@ -159,6 +164,19 @@ func (m *Manager) Enqueue(req Request) (*Job, error) {
 	dir, err := resolveDownloadDir(m.cfg.DownloadDir, req.SavePath)
 	if err != nil {
 		return nil, err
+	}
+
+	if req.AudioURL != "" || strings.EqualFold(req.Kind, string(KindPair)) {
+		a, err := url.Parse(req.AudioURL)
+		if err != nil || (a.Scheme != "http" && a.Scheme != "https") || a.Host == "" {
+			return nil, fmt.Errorf("a video+audio job needs an http(s) audio URL")
+		}
+	}
+	if req.FallbackURL != "" {
+		f, err := url.Parse(req.FallbackURL)
+		if err != nil || (f.Scheme != "http" && f.Scheme != "https") || f.Host == "" {
+			req.FallbackURL = ""
+		}
 	}
 
 	// Classify up front so the dashboard can show the right engine badge while

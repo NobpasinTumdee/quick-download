@@ -17,9 +17,9 @@ import {
   pageDownloadTarget,
   pickLargestSrcset,
   resolvePermalink,
-} from '../dist/filters.js';
-import { errorKey, jobActions, orderJobs, resumeNoteKey, sizeText, totals } from '../dist/jobView.js';
-import { format, resolveLang } from '../dist/i18n.js';
+} from '../dist/js/filters.js';
+import { errorKey, jobActions, orderJobs, resumeNoteKey, sizeText, totals } from '../dist/js/jobView.js';
+import { format, resolveLang } from '../dist/js/i18n.js';
 
 // ---------------------------------------------------------------------------
 // Watch pages

@@ -18,6 +18,7 @@ import { cleanPageUrl, isFeedPage, isWatchPageUrl, resolvePermalink } from './fi
 import {
   ERROR_HOST_BUSY,
   ERROR_HOST_MISSING,
+  ERROR_DRM,
   ERROR_LINK_EXPIRED,
   ERROR_NEED_PERMALINK,
   type HostReply,
@@ -272,6 +273,8 @@ export function errorText(reply: Pick<HostReply, 'error' | 'errorCode'>, t: (key
       return t('errLinkExpired');
     case ERROR_NEED_PERMALINK:
       return t('errNeedPermalink');
+    case ERROR_DRM:
+      return t('errDrm');
   }
   const detail = (reply.error ?? '').trim();
   return detail ? detail.slice(0, 200) : t('errHostMissing');

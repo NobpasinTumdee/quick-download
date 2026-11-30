@@ -17,8 +17,8 @@ import {
   hasActiveJobs,
   snapshotStates,
   terminalTransitions,
-} from '../dist/hostClient.js';
-import { toProgressMap } from '../dist/progress.js';
+} from '../dist/js/hostClient.js';
+import { toProgressMap } from '../dist/js/progress.js';
 
 const job = (over = {}) => ({
   id: 'j1',

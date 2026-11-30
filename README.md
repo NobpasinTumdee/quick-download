@@ -33,7 +33,8 @@ for Chrome, Edge and Brave (in HKCU, so no admin rights are needed).
 
 1. Put `yt-dlp.exe` and `ffmpeg.exe` in `bin\`.
 2. Open `chrome://extensions` and switch on **Developer mode**.
-3. Choose **Load unpacked** and select the extension folder.
+3. Choose **Load unpacked** and select `extension\dist` (the build output: no sources, no
+   `node_modules`). After each `npm run build`, press the reload button on the card.
 
 The popup chip should then read "v2 engine (qd-host …)".
 

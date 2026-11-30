@@ -1,0 +1,26 @@
+{
+  "_fixture": "[Unverified] Synthetic: the shape of TikTok's __UNIVERSAL_DATA_FOR_REHYDRATION__ (webapp.video-detail.itemInfo.itemStruct) as publicly described. All values are made up.",
+  "__DEFAULT_SCOPE__": {
+    "webapp.video-detail": {
+      "itemInfo": {
+        "itemStruct": {
+          "id": "7400000000000000001",
+          "desc": "made up",
+          "author": { "id": "1", "uniqueId": "tt.user" },
+          "video": {
+            "duration": 17,
+            "width": 576,
+            "height": 1024,
+            "cover": "https://p16-sign-sg.tiktokcdn.com/obj/cover.jpeg?x-expires=1",
+            "playAddr": "https://v16-webapp-prime.tiktok.com/video/tos/play.mp4?expire=1",
+            "downloadAddr": "https://v16-webapp-prime.tiktok.com/video/tos/watermark.mp4?expire=1",
+            "bitrateInfo": [
+              { "Bitrate": 600000, "PlayAddr": { "UrlList": ["https://v16-webapp-prime.tiktok.com/video/tos/540.mp4"] } },
+              { "Bitrate": 1500000, "PlayAddr": { "UrlList": ["https://v19-webapp-prime.tiktokcdn-us.com/video/tos/1080.mp4", "https://v16-webapp-prime.tiktok.com/video/tos/1080b.mp4"] } }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

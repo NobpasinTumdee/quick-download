@@ -1,0 +1,59 @@
+{
+  "site": "facebook",
+  "label": "Facebook",
+  "verified": false,
+  "status": "[Unverified] Field names are from public knowledge of Facebook's Comet GraphQL responses (2024-2026), not yet checked against live traffic. Use Settings > Site adapters > debug capture to record the real shapes.",
+  "hosts": ["facebook.com"],
+  "cdnHosts": ["fbcdn.net"],
+  "hook": {
+    "requestPatterns": ["^/api/graphql/?$"],
+    "denyRequestPatterns": ["messag", "messenger"],
+    "denyPagePaths": ["^/messages", "^/settings", "^/notifications", "^/friends", "^/marketplace/inbox", "^/login", "^/checkpoint"],
+    "friendlyNameDeny": "Messenger|Message|MAW|LSPlatform|Inbox|Thread|Chat|Notification|Settings|Account|Login|Password|Contact|Friend|Payment",
+    "markers": ["playable_url", "browser_native", "dash_manifest", "progressive_url", "manifest_xml", "\"__typename\":\"Photo\""],
+    "embeddedSelectors": ["script[type=\"application/json\"][data-sjs]"],
+    "embeddedMarkers": ["playable_url", "browser_native", "dash_manifest", "progressive_url", "manifest_xml"],
+    "maxBodyBytes": 6291456
+  },
+  "permalinkKeys": [
+    "facebook\\.com/(?:reel|reels)/(\\d+)",
+    "facebook\\.com/watch/?\\?(?:.*&)?v=(\\d+)",
+    "/videos/(?:[^/?#]+/)?(\\d+)",
+    "[?&]fbid=(\\d+)",
+    "[?&]v=(\\d+)"
+  ],
+  "storyPage": "facebook\\.com/stories/",
+  "permalinks": {
+    "video": "https://www.facebook.com/watch/?v={id}",
+    "reel": "https://www.facebook.com/reel/{id}",
+    "photo": "https://www.facebook.com/photo/?fbid={id}"
+  },
+  "fields": {
+    "typename": "__typename",
+    "videoTypes": "Video",
+    "photoTypes": "Photo",
+    "id": "id",
+    "playableHd": "playable_url_quality_hd",
+    "playable": "playable_url",
+    "nativeHd": "browser_native_hd_url",
+    "nativeSd": "browser_native_sd_url",
+    "legacy": "videoDeliveryLegacyFields",
+    "dashManifest": "dash_manifest",
+    "deliveryFragment": "videoDeliveryResponseFragment",
+    "deliveryResult": "videoDeliveryResponseResult",
+    "dashManifests": "dash_manifests",
+    "manifestXml": "manifest_xml",
+    "progressiveUrls": "progressive_urls",
+    "progressiveUrl": "progressive_url",
+    "progressiveMeta": "metadata",
+    "quality": "quality",
+    "permalink": "permalink_url",
+    "durationMs": "playable_duration_in_ms",
+    "durationSec": "length_in_second",
+    "width": "width",
+    "height": "height",
+    "image": "image",
+    "uri": "uri",
+    "thumbnail": "preferred_thumbnail"
+  }
+}

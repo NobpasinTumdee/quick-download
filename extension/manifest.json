@@ -42,7 +42,7 @@
     "default_path": "panel.html?panel=1"
   },
   "background": {
-    "service_worker": "dist/background.js",
+    "service_worker": "js/background.js",
     "type": "module"
   },
   "content_scripts": [
@@ -51,13 +51,42 @@
         "<all_urls>"
       ],
       "js": [
-        "dist/content.js"
+        "js/content.js"
       ],
       "css": [
-        "src/content.css"
+        "content.css"
       ],
       "run_at": "document_idle",
       "all_frames": true
+    },
+    {
+      "matches": [
+        "https://*.instagram.com/*",
+        "https://*.facebook.com/*",
+        "https://*.x.com/*",
+        "https://*.twitter.com/*",
+        "https://*.tiktok.com/*"
+      ],
+      "js": [
+        "js/hook.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "https://*.instagram.com/*",
+        "https://*.facebook.com/*",
+        "https://*.x.com/*",
+        "https://*.twitter.com/*",
+        "https://*.tiktok.com/*"
+      ],
+      "js": [
+        "js/bridge.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
     }
   ],
   "declarative_net_request": {

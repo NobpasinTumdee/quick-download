@@ -40,7 +40,7 @@ where each phase stands. Work happens on the `v2` branch.
 | 2 — Extension core | Done; v1 removed |
 | 3 — Installer & tools | Not started |
 | 4 — Updates | Not started (verification gate first) |
-| 5 — Site adapters | Not started (live-traffic verification gate first) |
+| 5 — Site adapters | Done; field names [Unverified] (debug capture provided) |
 | 6 — Fallbacks & polish | Not started |
 
 ## Phase 0 — Safety & hygiene
@@ -522,3 +522,97 @@ loaded and released, and the key/ID stays the same.
   download came from. An incognito tab has its own store, so reading the default
   store sent no `sessionid`. Paste-a-URL and Resume/Retry have no tab, so they use
   the default store.
+
+## Phase 5 — Site adapters (2026-12-01)
+
+Done before Phase 3, as you asked. Design and how to fix one: `docs/ADAPTERS.md`.
+
+**Verification gate.** The plan was to check field names against live traffic with you
+first. As you instructed instead, every data file says `"verified": false` and starts
+`[Unverified]`, and there is a debug capture to record the real shapes. The fixtures are
+**synthetic**: they follow public descriptions of each site's JSON (2024–2026). Nothing
+was checked against a live site, a logged-in account or a real browser in this run.
+
+### Changes
+
+**Extension**
+- `adapters/{instagram,facebook,x,tiktok}.json`: hosts, CDN allowlist, hook request and
+  deny rules, permalink keys and templates, and JSON field names.
+- `src/adapters/`:
+  - `extract.ts`: per-site extractors driven by `fields`.
+  - `mpd.ts`: DASH reader and DRM detection.
+  - `hook.ts` (MAIN world).
+  - `bridge.ts` (isolated world).
+  - `registry.ts` (service worker: ingest, per-tab store, list items, click → media).
+  - `capture.ts` (structure-only debug capture).
+- What each adapter reads:
+
+  | Site | What | Source |
+  |---|---|---|
+  | Instagram | posts, carousels (every child), Reels | `video_versions`, `image_versions2`, `carousel_media` |
+  | Instagram | best DASH video+audio | `video_dash_manifest` |
+  | Instagram | Stories and Highlights | `/api/v1/feed/reels_media/`. The story URL's media ID picks the item; on a highlight, the visible video's length does. |
+  | Facebook | feed videos, Reels, Stories | `__typename: Video`: HD/SD playable URLs, `browser_native_*`, `progressive_urls`, DASH manifests (merged across streamed GraphQL parts) |
+  | Facebook | photos | `__typename: Photo` |
+  | X | videos and GIFs | `extended_entities.media`: highest-bitrate MP4 on `video.twimg.com` |
+  | X | photos | `?name=orig` |
+  | TikTok | videos | `itemStruct`: highest `bitrateInfo` / `playAddr` (no watermark) |
+  | TikTok | photo posts | `imagePost` |
+- Floating button: on an adapter site it asks the adapter first and falls back to
+  yt-dlp when the adapter knows nothing about the post (the content script now also
+  sends the video's length).
+- The Detected list shows adapter items: on a post page that post's media, on a feed the
+  24 most recent. They carry a `V+A` badge for pair items, and DRM items have a
+  disabled "DRM" button.
+- Settings → Site adapters:
+  - an on/off switch (default on);
+  - a list of unverified adapters;
+  - the debug capture switch (default off), with Export and Clear.
+- DRM: the message "DRM-protected – cannot be downloaded" (Thai too). It appears for
+  adapter finds, for host DRM failures, and in the job list (no Retry).
+- **Clean `dist/`** (pulled forward from Phase 3, because the hook needs a build step):
+  - `npm run build` runs `scripts/build.mjs`, which outputs manifest, locales, icons,
+    HTML/CSS and `js/` only, with no sources, maps or node_modules;
+  - load `extension\dist` unpacked;
+  - `src/content.css` moved to `content.css`;
+  - the locale generator now lives in `scripts/genmsgs.mjs` (`npm run locales`).
+
+**Host**
+- `kind: "pair"` (`pair.go`):
+  - downloads both tracks with progress and range-resume retries;
+  - joins them with `ffmpeg -c copy` into MP4, or MKV if needed;
+  - temp tracks are always removed;
+  - Resume restarts a pair job.
+- `drm.go`:
+  - `ManifestHasDRM`, and an HLS/DASH manifest check before yt-dlp runs;
+  - yt-dlp's "DRM protected" errors map to the error code `drm`.
+- `fallback.go`: a failed adapter job (not DRM, not cancelled) switches once to
+  yt-dlp on its `fallbackUrl`, and logs
+  `job <id>: adapter download failed (...); falling back to yt-dlp on <url>`.
+- `newRequestFor`: per-URL cookie matching for the second track and for manifests.
+
+### Tests added
+- Go (`phase5_test.go`):
+  - a real ffmpeg joins MP4, and falls back to MKV (pcm_u8 audio);
+  - pair validation;
+  - DRM manifests, including that AES-128 is not DRM;
+  - the DRM failure code, and that a DRM manifest is reported without download;
+  - fallback runs once, and never for DRM.
+- Extension (`adapters.test.mjs`, 21 tests):
+  - data-file completeness and `[Unverified]` marking;
+  - that the manifest matches the adapter hosts;
+  - that `dist` holds no sources;
+  - each site's fixture;
+  - that a foreign CDN is rejected, and DRM;
+  - carousel/story/highlight selection;
+  - that the capture leaks no values;
+  - the hook in a simulated page: it forwards media replies, and it never forwards
+    DMs, the Messenger operation, X messages or other hosts.
+
+### Not verified (needs you and live sites)
+- All field names and request paths, for all four sites. Run the debug capture if an
+  adapter finds nothing, and send the export.
+- Whether Instagram still embeds `video_dash_manifest`, and whether Facebook still sends
+  `dash_manifests` or `playable_url_quality_hd`.
+- Whether TikTok CDN links play without the `tt_chain_token` cookie. If not, add
+  `tiktok.com` to the cookie allowlist, or let the yt-dlp fallback handle it.

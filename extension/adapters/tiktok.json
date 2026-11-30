@@ -1,0 +1,44 @@
+{
+  "site": "tiktok",
+  "label": "TikTok",
+  "verified": false,
+  "status": "[Unverified] Field names are from public knowledge of TikTok's web app (itemStruct in __UNIVERSAL_DATA_FOR_REHYDRATION__ and /api/*/item_list), not yet checked against live traffic. TikTok media URLs usually need the tt_chain_token cookie: add tiktok.com to the cookie allowlist, or the job falls back to yt-dlp.",
+  "hosts": ["tiktok.com"],
+  "cdnHosts": ["tiktokcdn.com", "tiktokcdn-us.com", "tiktokcdn-eu.com", "tiktokv.com", "tiktokv.us", "tiktokv.eu", "tiktok.com", "byteoversea.com", "ibyteimg.com", "muscdn.com"],
+  "hook": {
+    "requestPatterns": ["^/api/[a-z_/]*(item_list|item/detail|item_detail)/?$"],
+    "denyRequestPatterns": ["^/api/(im|message|inbox|user/setting|notice|login|passport)"],
+    "denyPagePaths": ["^/messages", "^/setting", "^/login", "^/inbox"],
+    "friendlyNameDeny": "",
+    "markers": ["playAddr", "imagePost"],
+    "embeddedSelectors": ["script#__UNIVERSAL_DATA_FOR_REHYDRATION__", "script#SIGI_STATE"],
+    "embeddedMarkers": ["playAddr", "imagePost"],
+    "maxBodyBytes": 8388608
+  },
+  "permalinkKeys": ["/(?:video|photo)/(\\d+)"],
+  "storyPage": "",
+  "permalinks": {
+    "video": "https://www.tiktok.com/@{username}/video/{id}",
+    "photo": "https://www.tiktok.com/@{username}/photo/{id}"
+  },
+  "fields": {
+    "id": "id",
+    "desc": "desc",
+    "video": "video",
+    "playAddr": "playAddr",
+    "bitrateInfo": "bitrateInfo",
+    "bitratePlayAddr": "PlayAddr",
+    "bitrateUrlList": "UrlList",
+    "bitrate": "Bitrate",
+    "width": "width",
+    "height": "height",
+    "cover": "cover",
+    "duration": "duration",
+    "author": "author",
+    "uniqueId": "uniqueId",
+    "imagePost": "imagePost",
+    "images": "images",
+    "imageURL": "imageURL",
+    "urlList": "urlList"
+  }
+}

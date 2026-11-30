@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { hostInList, isAdHost, parseDomainList, sniffDecision } from '../dist/filters.js';
+import { hostInList, isAdHost, parseDomainList, sniffDecision } from '../dist/js/filters.js';
 import { readFileSync } from 'node:fs';
 import {
   DEFAULT_MIN_IMAGE_BYTES,
@@ -16,7 +16,7 @@ import {
   FLOATING_BUTTON_MARGIN_MIN,
   SETTINGS_VERSION,
   migrateSettings,
-} from '../dist/types.js';
+} from '../dist/js/types.js';
 
 const KB = 1024;
 

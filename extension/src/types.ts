@@ -13,7 +13,8 @@ export const PROTOCOL_VERSION = 1;
  * How the Go engine should fetch a URL. This mirrors downloader.Kind on the Go
  * side: "direct" goes to the chunked HTTP engine, everything else to yt-dlp.
  */
-export type StreamType = 'direct' | 'hls' | 'dash' | 'site';
+/** 'pair' = a separate video and audio track (site adapters), joined by the host. */
+export type StreamType = 'direct' | 'hls' | 'dash' | 'site' | 'pair';
 
 /**
  * Resolution / format choice, applied by yt-dlp. It has no meaning for the
@@ -63,6 +64,10 @@ export interface DownloadRequest {
   quality?: Quality;
   /** One of the approved folders; empty means the default one. */
   savePath?: string;
+  /** The audio track of a 'pair' job (url is the video track). */
+  audioUrl?: string;
+  /** The post page: if an adapter's direct link fails, yt-dlp retries there once. */
+  fallbackUrl?: string;
 }
 
 /** Every reply from qd-host. */
@@ -107,8 +112,14 @@ export interface MediaItem {
   height?: number;
   /** Message key for a short label: "HLS stream", "on page", ... */
   labelKey?: string;
-  /** Where it was found: the network sniffer or the page itself. */
-  source?: 'network' | 'page';
+  /** Where it was found: the network sniffer, the page itself, or a site adapter. */
+  source?: 'network' | 'page' | 'adapter';
+  /** Site adapter finds: the audio track of a 'pair' item. */
+  audioUrl?: string;
+  /** Site adapter finds: the post page, for the yt-dlp fallback. */
+  fallbackUrl?: string;
+  /** The source declared DRM: shown, never downloaded. */
+  drm?: boolean;
 }
 
 /** What content.ts sends back for one media element on the page. */
@@ -195,6 +206,8 @@ export interface JobProgress {
 
 /** Error codes the UI explains in the user's language. */
 export const ERROR_LINK_EXPIRED = 'link_expired';
+/** DRM-protected media: reported, never downloaded. */
+export const ERROR_DRM = 'drm';
 /** The floating button / menu was used on a feed with no post link nearby. */
 export const ERROR_NEED_PERMALINK = 'need_permalink';
 /** The native host is not installed or not registered. */
@@ -251,7 +264,12 @@ export type UiMessage =
       streamType?: StreamType;
       /** Links around the video, for feed -> permalink resolution. */
       links?: LinkLevels;
+      /** The video's length, to tell which story item is on screen. */
+      duration?: number;
     }
+  /** A JSON body (or embedded page JSON) from a site adapter's page hook. */
+  | { kind: 'adapterBody'; site: string; path: string; text: string }
+  | { kind: 'adapterCapture'; action: 'export' | 'clear' | 'count' }
   | { kind: 'setSettings'; settings: Partial<Settings> };
 
 /** 'system' follows prefers-color-scheme; the toggle writes an explicit value. */
@@ -314,6 +332,13 @@ export interface Settings {
   floatingButtonPosition: FloatingButtonPosition;
   /** Distance from that corner, in pixels. */
   floatingButtonMargin: number;
+  /** Site adapters (Instagram, Facebook, X, TikTok) read media from the page's own data. */
+  siteAdapters: boolean;
+  /**
+   * Debug: record the STRUCTURE of adapter JSON (keys and types, no values,
+   * no cookies) so changed field names can be fixed. Off by default.
+   */
+  adapterDebugCapture: boolean;
 }
 
 export const SETTINGS_VERSION = 2;
@@ -346,6 +371,8 @@ export const DEFAULT_SETTINGS: Settings = {
   floatingButtonEnabled: true,
   floatingButtonPosition: 'top-right',
   floatingButtonMargin: 10,
+  siteAdapters: true,
+  adapterDebugCapture: false,
 };
 
 /**

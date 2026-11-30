@@ -1,0 +1,31 @@
+{
+  "_fixture": "[Unverified] Synthetic: the shape of Instagram's xdt_api__v1__media__shortcode__web_info GraphQL reply as publicly described. All values are made up.",
+  "data": {
+    "xdt_api__v1__media__shortcode__web_info": {
+      "items": [
+        {
+          "pk": "3300000000000000001",
+          "id": "3300000000000000001_111",
+          "code": "C0dEReel01",
+          "media_type": 2,
+          "product_type": "clips",
+          "video_duration": 12.5,
+          "user": { "pk": "111", "username": "test.creator" },
+          "caption": { "text": "made-up caption" },
+          "image_versions2": {
+            "candidates": [
+              { "url": "https://scontent-bkk1-1.cdninstagram.com/v/t51/cover_640.jpg?stp=1&oe=AAAA&oh=00_x", "width": 640, "height": 1136 },
+              { "url": "https://scontent-bkk1-1.cdninstagram.com/v/t51/cover_1080.jpg?oe=AAAA&oh=00_y", "width": 1080, "height": 1920 }
+            ]
+          },
+          "video_versions": [
+            { "type": 101, "url": "https://scontent-bkk1-1.cdninstagram.com/o1/v/t16/reel_720.mp4?efg=1&oe=AAAA&oh=00_a", "width": 720, "height": 1280 },
+            { "type": 102, "url": "https://scontent-bkk1-1.cdninstagram.com/o1/v/t16/reel_480.mp4?efg=1&oe=AAAA&oh=00_b", "width": 480, "height": 854 },
+            { "type": 103, "url": "https://evil.example.com/reel.mp4", "width": 4000, "height": 4000 }
+          ],
+          "video_dash_manifest": "<?xml version=\"1.0\"?><MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\"><Period><AdaptationSet contentType=\"video\" mimeType=\"video/mp4\"><Representation id=\"v1\" bandwidth=\"900000\" codecs=\"avc1.64001F\" width=\"720\" height=\"1280\"><BaseURL>https://scontent-bkk1-1.cdninstagram.com/o1/v/t2/dash_720.mp4?oe=AAAA&amp;oh=00_c</BaseURL><SegmentBase indexRange=\"0-100\"/></Representation><Representation id=\"v2\" bandwidth=\"2500000\" codecs=\"avc1.640028\" width=\"1080\" height=\"1920\"><BaseURL>https://scontent-bkk1-1.cdninstagram.com/o1/v/t2/dash_1080.mp4?oe=AAAA&amp;oh=00_d</BaseURL><SegmentBase indexRange=\"0-100\"/></Representation></AdaptationSet><AdaptationSet contentType=\"audio\" mimeType=\"audio/mp4\"><Representation id=\"a1\" bandwidth=\"64000\" codecs=\"mp4a.40.5\"><BaseURL>https://scontent-bkk1-1.cdninstagram.com/o1/v/t2/audio_64.mp4?oe=AAAA&amp;oh=00_e</BaseURL></Representation><Representation id=\"a2\" bandwidth=\"128000\" codecs=\"mp4a.40.2\"><BaseURL>https://scontent-bkk1-1.cdninstagram.com/o1/v/t2/audio_128.mp4?oe=AAAA&amp;oh=00_f</BaseURL></Representation></AdaptationSet></Period></MPD>"
+        }
+      ]
+    }
+  }
+}

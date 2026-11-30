@@ -1,0 +1,58 @@
+{
+  "site": "instagram",
+  "label": "Instagram",
+  "verified": false,
+  "status": "[Unverified] Field names and API paths are from public knowledge of the Instagram web app (2024-2026), not yet checked against live traffic. Use Settings > Site adapters > debug capture to record the real shapes.",
+  "hosts": ["instagram.com"],
+  "cdnHosts": ["cdninstagram.com", "fbcdn.net"],
+  "hook": {
+    "requestPatterns": [
+      "^/api/v1/(feed|media|clips|highlights|discover|usertags|tags)/",
+      "^/api/graphql/?$",
+      "^/graphql/query/?$"
+    ],
+    "denyRequestPatterns": [
+      "^/api/v1/(direct_v2|news|accounts|friendships|notifications|web/accounts)",
+      "direct"
+    ],
+    "denyPagePaths": ["^/direct", "^/accounts", "^/emails", "^/session"],
+    "friendlyNameDeny": "Direct|Message|Inbox|Thread|Messenger|Notification|Account|Login|Password|Contact|Settings|Search|Activity",
+    "markers": ["video_versions", "image_versions2"],
+    "embeddedSelectors": ["script[type=\"application/json\"][data-sjs]"],
+    "embeddedMarkers": ["video_versions", "image_versions2"],
+    "maxBodyBytes": 6291456
+  },
+  "permalinkKeys": [
+    "instagram\\.com/(?:[\\w.]+/)?(?:p|reel|reels|tv)/([\\w-]+)",
+    "instagram\\.com/stories/(?!highlights/)[\\w.]+/(\\d+)",
+    "[?&]story_media_id=(\\d+)"
+  ],
+  "storyPage": "instagram\\.com/stories/",
+  "permalinks": {
+    "post": "https://www.instagram.com/p/{code}/",
+    "reel": "https://www.instagram.com/reel/{code}/",
+    "story": "https://www.instagram.com/stories/{username}/{pk}/"
+  },
+  "fields": {
+    "pk": "pk",
+    "code": "code",
+    "mediaType": "media_type",
+    "productType": "product_type",
+    "reelProductTypes": "clips",
+    "storyProductTypes": "story",
+    "storyHint": "expiring_at",
+    "videoVersions": "video_versions",
+    "imageVersions": "image_versions2",
+    "candidates": "candidates",
+    "carousel": "carousel_media",
+    "dashManifest": "video_dash_manifest",
+    "duration": "video_duration",
+    "user": "user",
+    "username": "username",
+    "caption": "caption",
+    "captionText": "text",
+    "url": "url",
+    "width": "width",
+    "height": "height"
+  }
+}

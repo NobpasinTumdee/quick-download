@@ -4,6 +4,7 @@ tools/yt-dlp*
 tools/ffmpeg*
 extension/dist/
 extension/node_modules/
+extension/src/adapters/rules.generated.ts
 
 # release artifacts belong on GitHub Releases, never in git history
 QuickDownload-Release.zip
@@ -20,6 +21,7 @@ host/com.downloader.app.local.json
 
 # Chrome writes this when it loads the unpacked extension
 extension/_metadata/
+extension/dist/_metadata/
 
 # editors / OS
 .vscode/
@@ -27,5 +29,7 @@ extension/_metadata/
 Thumbs.db
 .DS_Store
 
-
+# private keys (extension .pem, minisign) live outside the repo
 *.pem
+*.key
+minisign.key

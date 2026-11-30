@@ -224,6 +224,22 @@
         </span>
       </label>
 
+      <h3 class="settings-heading" data-i18n="settingsAdapters">Site adapters</h3>
+      <label class="row">
+        <input type="checkbox" id="set-adapters" />
+        <span data-i18n="settingAdapters">Read media from Instagram, Facebook, X and TikTok pages directly</span>
+      </label>
+      <p class="path-status" id="adapter-status"></p>
+      <label class="row">
+        <input type="checkbox" id="set-adapter-capture" />
+        <span data-i18n="settingAdapterCapture">Debug: record the structure of site data (no values, no cookies)</span>
+      </label>
+      <div class="row capture-row">
+        <button type="button" class="btn ghost tiny" id="capture-export" data-i18n="captureExport">Export capture</button>
+        <button type="button" class="btn ghost tiny" id="capture-clear" data-i18n="captureClear">Clear</button>
+        <span class="path-status" id="capture-count"></span>
+      </div>
+
       <h3 class="settings-heading" data-i18n="settingsPrivacy">Privacy</h3>
       <label class="row path-row">
         <span data-i18n="settingCookies">Send cookies to these domains only</span>
@@ -295,7 +311,7 @@
     </article>
   </template>
 
-  <script src="dist/panel.js" type="module"></script>
+  <script src="js/panel.js" type="module"></script>
 </body>
 
 </html>

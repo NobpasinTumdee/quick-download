@@ -44,6 +44,36 @@ func (m *Manager) execute(parent context.Context, job *Job) {
 	kind, engine := job.kind, job.engine
 	job.mu.RUnlock()
 
+	if engine == EnginePair {
+		job.setState(StateDownloading)
+		m.persist(job)
+		m.Broadcast()
+		if err := m.runPair(ctx, job); err != nil {
+			if m.stopping.Load() {
+				m.markInterrupted(job)
+				return
+			}
+			if ctx.Err() != nil || job.State() == StateCanceled {
+				job.setState(StateCanceled)
+				return
+			}
+			job.fail(err)
+			return
+		}
+		job.setState(StateCompleted)
+		log.Printf("job %s completed (video+audio joined) -> %s", job.ID, job.Snapshot().Path)
+		return
+	}
+
+	// A manifest that declares DRM is reported, never handed on.
+	if kind == KindHLS || kind == KindDASH {
+		if err := m.checkManifestDRM(ctx, job); err != nil {
+			log.Printf("job %s: manifest declares DRM; not downloading", job.ID)
+			job.fail(err)
+			return
+		}
+	}
+
 	if engine == EngineYtDlp {
 		job.setState(StateDownloading)
 		m.Broadcast()
@@ -547,11 +577,17 @@ func (m *Manager) cleanupParts(job *Job) {
 // newRequest builds a request carrying the browser context (UA, Referer,
 // Cookie) so that protected media resolves exactly as it did in the page.
 func (m *Manager) newRequest(ctx context.Context, method string, job *Job) (*http.Request, error) {
+	return m.newRequestFor(ctx, method, job, job.URL)
+}
+
+// newRequestFor is newRequest for another URL of the same job (a pair job's
+// audio track, a manifest): same UA and Referer, cookies matched to that URL.
+func (m *Manager) newRequestFor(ctx context.Context, method string, job *Job, target string) (*http.Request, error) {
 	job.mu.RLock()
 	r := job.req
 	job.mu.RUnlock()
 
-	req, err := http.NewRequestWithContext(ctx, method, job.URL, nil)
+	req, err := http.NewRequestWithContext(ctx, method, target, nil)
 	if err != nil {
 		return nil, fmt.Errorf("bad request: %w", err)
 	}
@@ -565,7 +601,7 @@ func (m *Manager) newRequest(ctx context.Context, method string, job *Job) (*htt
 		req.Header.Set("Referer", r.Referrer)
 	}
 	if len(r.Cookies) > 0 {
-		if h := cookiefile.HeaderFor(job.URL, r.Cookies); h != "" {
+		if h := cookiefile.HeaderFor(target, r.Cookies); h != "" {
 			req.Header.Set("Cookie", h)
 		}
 	}

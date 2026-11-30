@@ -1,0 +1,36 @@
+{
+  "_fixture": "[Unverified] Synthetic: an Instagram carousel item (media_type 8) as publicly described. All values are made up.",
+  "items": [
+    {
+      "pk": "3300000000000000002",
+      "code": "CaRouSel02",
+      "media_type": 8,
+      "product_type": "carousel_container",
+      "user": { "username": "test.photographer" },
+      "carousel_media": [
+        {
+          "pk": "3300000000000000010",
+          "media_type": 1,
+          "image_versions2": {
+            "candidates": [
+              { "url": "https://scontent.cdninstagram.com/v/t51/p1_1440.jpg?oe=A&oh=1", "width": 1440, "height": 1800 },
+              { "url": "https://scontent.cdninstagram.com/v/t51/p1_640.jpg?oe=A&oh=2", "width": 640, "height": 800 }
+            ]
+          }
+        },
+        {
+          "pk": "3300000000000000011",
+          "media_type": 2,
+          "video_duration": 7.2,
+          "image_versions2": { "candidates": [{ "url": "https://scontent.cdninstagram.com/v/t51/v2_cover.jpg?oe=A", "width": 640, "height": 800 }] },
+          "video_versions": [{ "url": "https://scontent.cdninstagram.com/o1/v/t16/c2.mp4?oe=A&oh=3", "width": 640, "height": 800 }]
+        },
+        {
+          "pk": "3300000000000000012",
+          "media_type": 1,
+          "image_versions2": { "candidates": [{ "url": "https://scontent.cdninstagram.com/v/t51/p3.webp?oe=A&oh=4", "width": 1080, "height": 1350 }] }
+        }
+      ]
+    }
+  ]
+}

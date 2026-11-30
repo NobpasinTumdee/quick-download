@@ -10,6 +10,7 @@
  * Downloads (the engine's jobs) and Settings.
  */
 
+import { ADAPTER_RULES } from './adapters/rules.generated.js';
 import { errorText } from './contextMenu.js';
 import { parseDomainList } from './filters.js';
 import { applyI18n, initI18n, t } from './i18n.js';
@@ -164,7 +165,8 @@ function renderItems(): void {
 
     const badge = q<HTMLSpanElement>('[data-badge]');
     if (item.streamType !== 'direct') {
-      badge.textContent = item.streamType === 'site' ? t('badgePage') : item.streamType;
+      badge.textContent =
+        item.streamType === 'site' ? t('badgePage') : item.streamType === 'pair' ? t('badgePair') : item.streamType;
       badge.hidden = false;
     }
     const duration = q<HTMLSpanElement>('[data-duration]');
@@ -186,6 +188,13 @@ function renderItems(): void {
     }
 
     const btn = q<HTMLButtonElement>('[data-download]');
+    if (item.drm) {
+      // Reported, never downloaded.
+      btn.disabled = true;
+      btn.textContent = t('btnDrm');
+      btn.title = t('errDrm');
+      q<HTMLParagraphElement>('[data-sub]').textContent = t('errDrm');
+    }
     btn.addEventListener('click', async () => {
       btn.disabled = true;
       btn.textContent = '…';
@@ -603,9 +612,26 @@ function fillSettings(s: Settings): void {
   $<HTMLInputElement>('set-autoclean').checked = s.autoCleanup !== false;
   $<HTMLInputElement>('set-cleanup-days').value = String(s.partialCleanupDays ?? 7);
   $<HTMLInputElement>('set-smart').checked = s.smartFilter !== false;
+  $<HTMLInputElement>('set-adapters').checked = s.siteAdapters !== false;
+  $<HTMLInputElement>('set-adapter-capture').checked = s.adapterDebugCapture === true;
+  showAdapterStatus();
+  void refreshCaptureCount();
   $<HTMLInputElement>('set-minsize').value = String(s.minFileSizeKB ?? 0);
   $<HTMLTextAreaElement>('set-cookies').value = (s.cookieAllowlist ?? []).join('\n');
   showCookieStatus(s.cookieAllowlist ?? []);
+}
+
+/** Which adapters there are, and which still have unverified field names. */
+function showAdapterStatus(): void {
+  const unverified = ADAPTER_RULES.filter((r) => !r.verified).map((r) => r.label);
+  $<HTMLParagraphElement>('adapter-status').textContent = unverified.length
+    ? t('adapterUnverified', unverified.join(', '))
+    : t('adapterVerified');
+}
+
+async function refreshCaptureCount(): Promise<void> {
+  const res = await ask<{ ok: boolean; count?: number }>({ kind: 'adapterCapture', action: 'count' });
+  $<HTMLSpanElement>('capture-count').textContent = t('captureCount', String(res?.count ?? 0));
 }
 
 /** Spells out what the allowlist means, since it governs credential sharing. */
@@ -744,7 +770,30 @@ const toggles: Array<[string, keyof Settings]> = [
   ['set-fab', 'floatingButtonEnabled'],
   ['set-notify', 'notifyOnComplete'],
   ['set-autoclean', 'autoCleanup'],
+  ['set-adapters', 'siteAdapters'],
+  ['set-adapter-capture', 'adapterDebugCapture'],
 ];
+
+$<HTMLButtonElement>('capture-export').addEventListener('click', async () => {
+  const res = await ask<{ ok: boolean; entries?: unknown[] }>({ kind: 'adapterCapture', action: 'export' });
+  const entries = res?.entries ?? [];
+  const file = {
+    note: 'Quick Download adapter capture: JSON structure only (keys and value types). No values, cookies or personal data.',
+    extensionVersion: chrome.runtime.getManifest().version,
+    adapters: ADAPTER_RULES.map((r) => ({ site: r.site, verified: r.verified })),
+    entries,
+  };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 1)], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `quick-download-adapter-capture-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+});
+$<HTMLButtonElement>('capture-clear').addEventListener('click', async () => {
+  await ask({ kind: 'adapterCapture', action: 'clear' });
+  await refreshCaptureCount();
+});
 for (const [id, key] of toggles) {
   $<HTMLInputElement>(id).addEventListener('change', (e) => {
     void save({ [key]: (e.target as HTMLInputElement).checked } as Partial<Settings>);

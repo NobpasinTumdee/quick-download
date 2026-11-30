@@ -410,5 +410,50 @@
   },
   "actionDeleteConfirm": {
     "message": "Delete partial files?"
+  },
+  "errDrm": {
+    "message": "DRM-protected – cannot be downloaded"
+  },
+  "btnDrm": {
+    "message": "DRM"
+  },
+  "badgePair": {
+    "message": "V+A"
+  },
+  "adapter_instagram": {
+    "message": "Instagram"
+  },
+  "adapter_facebook": {
+    "message": "Facebook"
+  },
+  "adapter_x": {
+    "message": "X"
+  },
+  "adapter_tiktok": {
+    "message": "TikTok"
+  },
+  "settingsAdapters": {
+    "message": "Site adapters"
+  },
+  "settingAdapters": {
+    "message": "Read media from Instagram, Facebook, X and TikTok pages directly"
+  },
+  "adapterUnverified": {
+    "message": "Not yet checked against the live sites: $1. If one finds nothing, yt-dlp is used."
+  },
+  "adapterVerified": {
+    "message": "All adapters checked against the live sites."
+  },
+  "settingAdapterCapture": {
+    "message": "Debug: record the structure of site data (no values, no cookies)"
+  },
+  "captureExport": {
+    "message": "Export capture"
+  },
+  "captureClear": {
+    "message": "Clear"
+  },
+  "captureCount": {
+    "message": "$1 recorded"
   }
 }

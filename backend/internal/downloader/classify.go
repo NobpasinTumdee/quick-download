@@ -18,24 +18,31 @@ const (
 	KindDASH Kind = "dash"
 	// KindSite is a page URL on a site yt-dlp knows how to extract from.
 	KindSite Kind = "site"
+	// KindPair is a separate video and audio track found by a site adapter;
+	// they are downloaded and joined with ffmpeg -c copy.
+	KindPair Kind = "pair"
 )
 
 // Engine names, as reported to the GUI.
 const (
 	EngineHTTP  = "http"
 	EngineYtDlp = "yt-dlp"
+	EnginePair  = "pair"
 )
 
 // Engine maps a kind onto the engine that can download it.
 func (k Kind) Engine() string {
-	if k == KindDirect {
+	switch k {
+	case KindDirect:
 		return EngineHTTP
+	case KindPair:
+		return EnginePair
 	}
 	return EngineYtDlp
 }
 
 // Streaming reports whether this kind needs yt-dlp + ffmpeg.
-func (k Kind) Streaming() bool { return k != KindDirect }
+func (k Kind) Streaming() bool { return k != KindDirect && k != KindPair }
 
 // MIME types that identify streaming manifests.
 var manifestMIME = map[string]Kind{
@@ -93,6 +100,8 @@ func Classify(rawURL, mime, hint string) Kind {
 		return KindSite
 	case KindDirect:
 		return KindDirect
+	case KindPair:
+		return KindPair
 	}
 
 	if mime != "" {

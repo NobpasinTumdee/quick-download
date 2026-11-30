@@ -1,0 +1,58 @@
+{
+  "_fixture": "[Unverified] Synthetic: the shape of X's TweetDetail GraphQL reply (tweet_results.result.legacy.extended_entities) as publicly described. All values are made up.",
+  "data": {
+    "threaded_conversation_with_injections_v2": {
+      "instructions": [
+        {
+          "type": "TimelineAddEntries",
+          "entries": [
+            {
+              "entryId": "tweet-1800000000000000001",
+              "content": {
+                "itemContent": {
+                  "tweet_results": {
+                    "result": {
+                      "__typename": "Tweet",
+                      "rest_id": "1800000000000000001",
+                      "legacy": {
+                        "id_str": "1800000000000000001",
+                        "full_text": "made up",
+                        "extended_entities": {
+                          "media": [
+                            {
+                              "id_str": "1800000000000000501",
+                              "type": "video",
+                              "expanded_url": "https://x.com/test_account/status/1800000000000000001/video/1",
+                              "media_url_https": "https://pbs.twimg.com/ext_tw_video_thumb/1800000000000000501/pu/img/thumb.jpg",
+                              "original_info": { "width": 1280, "height": 720 },
+                              "video_info": {
+                                "duration_millis": 21000,
+                                "variants": [
+                                  { "content_type": "application/x-mpegURL", "url": "https://video.twimg.com/ext_tw_video/1800000000000000501/pu/pl/list.m3u8" },
+                                  { "content_type": "video/mp4", "bitrate": 832000, "url": "https://video.twimg.com/ext_tw_video/1800000000000000501/pu/vid/640x360/a.mp4" },
+                                  { "content_type": "video/mp4", "bitrate": 2176000, "url": "https://video.twimg.com/ext_tw_video/1800000000000000501/pu/vid/1280x720/b.mp4" },
+                                  { "content_type": "video/mp4", "bitrate": 9999999, "url": "https://not-twimg.example/c.mp4" }
+                                ]
+                              }
+                            },
+                            {
+                              "id_str": "1800000000000000502",
+                              "type": "photo",
+                              "expanded_url": "https://x.com/test_account/status/1800000000000000001/photo/2",
+                              "media_url_https": "https://pbs.twimg.com/media/AbCdEf.jpg",
+                              "original_info": { "width": 2048, "height": 1536 }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

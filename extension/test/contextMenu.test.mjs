@@ -21,7 +21,7 @@ import {
   handleContextClick,
   labelFor,
   resolveContextTarget,
-} from '../dist/contextMenu.js';
+} from '../dist/js/contextMenu.js';
 
 const en = JSON.parse(readFileSync(new URL('../_locales/en/messages.json', import.meta.url), 'utf8'));
 const t = (key, ...subs) => {

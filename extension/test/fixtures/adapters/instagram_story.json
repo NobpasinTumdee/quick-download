@@ -1,0 +1,35 @@
+{
+  "_fixture": "[Unverified] Synthetic: the shape of /api/v1/feed/reels_media/ (stories and highlights) as publicly described. All values are made up.",
+  "reels": {
+    "111": {
+      "id": "111",
+      "user": { "pk": "111", "username": "story.person" },
+      "items": [
+        {
+          "pk": "3400000000000000001",
+          "id": "3400000000000000001_111",
+          "media_type": 1,
+          "expiring_at": 1900000000,
+          "image_versions2": { "candidates": [{ "url": "https://scontent.cdninstagram.com/v/t51/story_img.jpg?oe=A", "width": 1080, "height": 1920 }] }
+        },
+        {
+          "pk": "3400000000000000002",
+          "id": "3400000000000000002_111",
+          "media_type": 2,
+          "expiring_at": 1900000000,
+          "video_duration": 9.8,
+          "image_versions2": { "candidates": [{ "url": "https://scontent.cdninstagram.com/v/t51/story_cov.jpg?oe=A", "width": 720, "height": 1280 }] },
+          "video_versions": [{ "url": "https://scontent.cdninstagram.com/o1/v/t16/story_vid.mp4?oe=A&oh=9", "width": 720, "height": 1280 }]
+        },
+        {
+          "pk": "3400000000000000003",
+          "media_type": 2,
+          "expiring_at": 1900000000,
+          "video_duration": 4.1,
+          "video_versions": [{ "url": "https://scontent.cdninstagram.com/o1/v/t16/story_vid2.mp4?oe=A&oh=8", "width": 720, "height": 1280 }]
+        }
+      ]
+    }
+  },
+  "status": "ok"
+}

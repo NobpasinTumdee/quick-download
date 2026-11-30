@@ -22,6 +22,18 @@
  *     the exception: while its port is open the worker stays alive.
  */
 
+import {
+  captureEntries,
+  clearCapture,
+  forgetTab,
+  ingest,
+  itemsFor,
+  mediaForTab,
+  pickForPage,
+  rulesForUrl,
+  toItem,
+} from './adapters/registry.js';
+import type { AdapterMedia } from './adapters/types.js';
 import { errorText, installContextMenus, registerContextMenus } from './contextMenu.js';
 import {
   HostClient,
@@ -49,6 +61,7 @@ import {
 } from './filters.js';
 import { initI18n, t } from './i18n.js';
 import {
+  ERROR_DRM,
   ERROR_NEED_PERMALINK,
   NATIVE_HOST,
   PROGRESS_PORT,
@@ -313,6 +326,10 @@ async function startDownload(
     quality?: Quality;
     /** The tab it came from, so its own cookie store is used. */
     tabId?: number;
+    /** A 'pair' job's audio track. */
+    audioUrl?: string;
+    /** The post page, for the host's one-time yt-dlp fallback. */
+    fallbackUrl?: string;
   } = {},
 ): Promise<HostReply> {
   const settings = await getSettings();
@@ -327,6 +344,8 @@ async function startDownload(
     title: opts.title,
     quality: opts.quality ?? settings.defaultQuality,
     savePath: settings.savePath || undefined,
+    audioUrl: opts.audioUrl,
+    fallbackUrl: opts.fallbackUrl,
   };
   const reply = await host.request('enqueue', { request });
   if (reply.ok) holdForEnqueue();
@@ -483,6 +502,7 @@ async function inspect(details: chrome.webRequest.WebResponseHeadersDetails): Pr
 
 // Forget a tab's finds when it goes away.
 chrome.tabs.onRemoved.addListener(async (tabId) => {
+  await forgetTab(tabId);
   const items = await getItems();
   await setItems(items.filter((i) => i.tabId !== tabId));
   await refreshBadge();
@@ -498,7 +518,7 @@ chrome.tabs.onActivated.addListener(() => void refreshBadge());
 async function scanTab(tabId: number): Promise<ScanResult | null> {
   if (!(await isEnabled())) return null;
   try {
-    await chrome.scripting.executeScript({ target: { tabId }, files: ['dist/content.js'] });
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['js/content.js'] });
   } catch (err) {
     // chrome:// pages, the web store and PDFs refuse injection.
     console.debug('[quick-download] cannot inject scanner', err);
@@ -730,6 +750,78 @@ chrome.runtime.onConnect.addListener((port) => {
 // UI requests
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Site adapters (Instagram, Facebook, X, TikTok)
+// ---------------------------------------------------------------------------
+
+/** Adapter finds for a tab's Detected list; asks the page to re-read its embedded JSON first. */
+async function adapterItems(tabId: number): Promise<MediaItem[]> {
+  const settings = await getSettings();
+  if (!settings.siteAdapters) return [];
+  let tab: chrome.tabs.Tab;
+  try {
+    tab = await chrome.tabs.get(tabId);
+  } catch {
+    return [];
+  }
+  if (!rulesForUrl(tab.url)) return [];
+  try {
+    await chrome.tabs.sendMessage(tabId, { kind: 'adapterRescan' }, { frameId: 0 });
+    // Let the bodies it sent be ingested before reading them back.
+    await new Promise((r) => setTimeout(r, 150));
+  } catch {
+    /* no bridge in this tab yet (opened before the extension loaded) */
+  }
+  return itemsFor(await mediaForTab(tabId), tab.url ?? '', tabId, tab.title ?? '');
+}
+
+/** Sends one adapter find to the engine. */
+async function startAdapterDownload(m: AdapterMedia, total: number, tabId: number | undefined, title?: string): Promise<HostReply> {
+  if (m.drm) return { ok: false, errorCode: ERROR_DRM, error: t('errDrm') };
+  const item = toItem(m, tabId ?? -1, title ?? '', total);
+  return startDownload(item.url, {
+    filename: item.filename,
+    pageUrl: m.postUrl,
+    kind: item.streamType,
+    title,
+    tabId,
+    audioUrl: item.audioUrl,
+    fallbackUrl: m.postUrl,
+  });
+}
+
+/**
+ * The floating button on an adapter site: the post's media from the adapter,
+ * when it has them. null = the adapter found nothing; the caller goes on to
+ * yt-dlp exactly as before.
+ */
+async function adapterDownloadFromPage(
+  message: Extract<UiMessage, { kind: 'downloadFromPage' }>,
+  tabId: number | undefined,
+): Promise<HostReply | null> {
+  const settings = await getSettings();
+  const rules = rulesForUrl(message.pageUrl);
+  if (!settings.siteAdapters || !rules || tabId === undefined) return null;
+  const target = pageDownloadTarget({ ...message, streamType: 'site' });
+  const postUrl = target.url ?? message.pageUrl ?? '';
+  const known = await mediaForTab(tabId);
+  let picked = pickForPage(known, rules, postUrl, message.duration);
+  // A direct <video src> on the page that the adapter also knows: same media.
+  if (!picked.length && message.streamType !== 'site') {
+    picked = known.filter((m) => m.url === message.url || m.tracks?.video === message.url).slice(0, 1);
+  }
+  if (!picked.length) {
+    console.debug('[quick-download] adapter %s: nothing known for %s; using yt-dlp', rules.site, postUrl);
+    return null;
+  }
+  let last: HostReply = { ok: false };
+  for (const m of picked) {
+    last = await startAdapterDownload(m, picked.length, tabId, message.title);
+    if (!last.ok) break;
+  }
+  return last;
+}
+
 chrome.runtime.onMessage.addListener((message: UiMessage, sender, sendResponse) => {
   void (async () => {
     switch (message.kind) {
@@ -738,6 +830,7 @@ chrome.runtime.onMessage.addListener((message: UiMessage, sender, sendResponse) 
         const items = await getItems();
         const scoped = message.tabId ? items.filter((i) => i.tabId === message.tabId) : items;
         const extras: MediaItem[] = [];
+        if (message.tabId !== undefined) extras.push(...(await adapterItems(message.tabId)));
         if (message.tabId !== undefined) {
           const page = await pageItemFor(message.tabId);
           if (page && !scoped.some((i) => i.url === page.url)) extras.push(page);
@@ -747,9 +840,15 @@ chrome.runtime.onMessage.addListener((message: UiMessage, sender, sendResponse) 
       }
 
       case 'download':
+        if (message.item.drm) {
+          sendResponse({ ok: false, errorCode: ERROR_DRM, error: t('errDrm') } satisfies HostReply);
+          break;
+        }
         sendResponse(
           await startDownload(message.item.url, {
-            filename: message.item.kind === 'stream' ? message.item.filename : undefined,
+            filename: message.item.kind === 'stream' || message.item.source === 'adapter' ? message.item.filename : undefined,
+            audioUrl: message.item.audioUrl,
+            fallbackUrl: message.item.fallbackUrl,
             pageUrl: message.item.pageUrl,
             kind: message.item.streamType,
             mime: message.item.mime,
@@ -809,7 +908,33 @@ chrome.runtime.onMessage.addListener((message: UiMessage, sender, sendResponse) 
         break;
       }
 
+      case 'adapterBody': {
+        const settings = await getSettings();
+        const found = await ingest(sender, message.site, message.path, message.text, {
+          enabled: settings.enabled && settings.siteAdapters,
+          capture: settings.adapterDebugCapture,
+        });
+        sendResponse({ ok: true, found });
+        break;
+      }
+
+      case 'adapterCapture': {
+        if (message.action === 'clear') {
+          await clearCapture();
+          sendResponse({ ok: true, count: 0 });
+        } else {
+          const entries = await captureEntries();
+          sendResponse({ ok: true, count: entries.length, entries: message.action === 'export' ? entries : undefined });
+        }
+        break;
+      }
+
       case 'downloadFromPage': {
+        const viaAdapter = await adapterDownloadFromPage(message, sender.tab?.id);
+        if (viaAdapter) {
+          sendResponse(viaAdapter);
+          break;
+        }
         const target = pageDownloadTarget(message);
         if (!target.url) {
           sendResponse({ ok: false, errorCode: target.errorCode, error: t('errNeedPermalink') } satisfies HostReply);

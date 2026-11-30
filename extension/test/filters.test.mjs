@@ -19,7 +19,7 @@ import {
   isWatchPageUrl,
   isYouTubeHost,
   sniffDecision,
-} from '../dist/filters.js';
+} from '../dist/js/filters.js';
 
 /**
  * sniffDecision now takes the size and the user's filter settings. These tests

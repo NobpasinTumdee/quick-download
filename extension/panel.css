@@ -1283,3 +1283,10 @@ html.page body {
   overflow: visible;
 }
 html.page { background: var(--bg); }
+
+.capture-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}

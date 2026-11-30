@@ -3,7 +3,7 @@
  * what Resume will really do. Pure, so the rules are tested without a DOM.
  */
 
-import { ERROR_LINK_EXPIRED, type JobProgress } from './types.js';
+import { ERROR_DRM, ERROR_LINK_EXPIRED, type JobProgress } from './types.js';
 
 export type JobAction = 'cancel' | 'retry' | 'reveal' | 'resume' | 'discard' | 'openPage';
 
@@ -25,6 +25,8 @@ export function jobActions(job: JobProgress): JobAction[] {
       // Retrying an expired link fetches the same dead URL again. The page
       // has to be reopened for a fresh one, so that is the action offered.
       if (job.errorCode === ERROR_LINK_EXPIRED) return job.referrer ? ['openPage'] : [];
+      // DRM is final: retrying cannot help.
+      if (job.errorCode === ERROR_DRM) return [];
       return ['retry'];
     case 'canceled':
       return ['retry'];
@@ -41,6 +43,7 @@ export function stateKey(job: JobProgress): string {
 /** Message key explaining a failure, when there is a known cause. */
 export function errorKey(job: JobProgress): string | undefined {
   if (job.errorCode === ERROR_LINK_EXPIRED) return 'errLinkExpired';
+  if (job.errorCode === ERROR_DRM) return 'errDrm';
   return undefined;
 }
 
