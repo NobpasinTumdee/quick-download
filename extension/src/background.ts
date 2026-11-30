@@ -268,6 +268,7 @@ async function cookiesFor(settings: Settings, url: string, pageUrl?: string): Pr
           hostOnly: c.hostOnly,
           path: c.path,
           secure: c.secure,
+          httpOnly: c.httpOnly,
           name: c.name,
           value: c.value,
           expirationDate: c.expirationDate,

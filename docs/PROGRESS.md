@@ -446,3 +446,57 @@ Confirm each line before v1 is removed. "Same" means the v2 behaviour matches v1
     - adopting and trimming history, and the remove rules.
   - `host_test.go` covers deleting history and auto-clean, and retry with fresh
     cookies and a folder check.
+
+### Fix round: Instagram story "You need to log in" (2026-11-30)
+
+**What was checked, and what was found**
+
+| Question | Finding |
+|---|---|
+| Which engine does the extension talk to? | **The v2 host**, always. Every `host.log` line comes from `qd-host` with origin `kkdneijeaicbncecdhfjolkodalniecl`. The v2 extension has no path to v1 at all: no `sendNativeMessage`, no `com.downloader.app`, no `127.0.0.1:9090`. The v1 daemon (`C:\QuickDownload\bin\quick-download.exe`) was also running on :9090, but only the v1 extension uses it. |
+| Why the chip said "engine 1.0.0" | `qd-host` reported `config.Version`, the constant the v1 daemon also reports (`1.0.0`). **Fixed:** `qd-host` has its own `main.version`, default `2.0.0-dev`. `register-v2.ps1` stamps it with the commit (`2.0.0-dev+<sha>`). `hello` also returns `host: "qd-host"`, and the chip shows "v2 engine (qd-host 2.0.0-dev+…)", or "unexpected engine … – run host\register-v2.ps1" if anything else answers. |
+| Host registration | HKCU keys for Chrome, Edge and Brave point at `E:\github\quick-download\bin\com.quickdownload.host.json`. Its `path` is `bin\qd-host.exe`, and `allowed_origins` is only `chrome-extension://kkdneijeaicbncecdhfjolkodalniecl/`. Correct. |
+| Environment | Chrome 158.0.8127.37. yt-dlp 2026.11.23 (`yt-dlp -U`: already the latest stable). ffmpeg 9.1 essentials (gyan.dev). The host uses `E:\github\quick-download\bin\yt-dlp.exe` and `bin\ffmpeg.exe`; neither is on PATH. |
+| Did cookies reach yt-dlp? | **Yes, a cookie file was passed.** The failing run's command line has `--cookies …\private\cookies-*.txt`, which the host writes only when the extension sent at least one cookie. Which cookies were in it was not logged, so whether `sessionid` was among them cannot be known after the fact. Hence the new log line below. |
+| Is the cookies.txt format right for yt-dlp? | **Yes, verified against the real yt-dlp.exe.** A new test writes a file with `Write`, runs yt-dlp through a local proxy, and checks the `Cookie` header it sends: domain cookies (leading dot, `TRUE`) go to subdomains; host-only cookies go only to their host; session cookies (no expiry) are sent; `#HttpOnly_` lines are loaded; secure cookies are not sent over http; and the file still exists while yt-dlp runs. |
+| Allowlist | Present in Settings → Privacy. The default is `instagram.com` and `facebook.com`. The v1 → v2 migration keeps whatever v1 stored. |
+| Entry points | Popup Download, paste + Get, floating button, context menu (including feed → post), "take over downloads", Retry and Resume all go through `startDownload` / `jobAction` → `cookiesFor(url, pageUrl)`. For an `instagram.com` URL or page, that collects `chrome.cookies.getAll` for both, HttpOnly ones included. |
+
+**What yt-dlp's story extractor needs** (read from yt-dlp's `instagram.py`):
+- It does not look at cookies itself.
+- It downloads the story page, then calls
+  `https://www.instagram.com/api/v1/feed/reels_media/?reel_ids=…` with the web
+  `X-IG-App-ID`.
+- When that returns no reels, it raises exactly "You need to log in to access this
+  content".
+- So the error means Instagram returned no reels. Either `sessionid` was not in the
+  jar, or Instagram refused that API call from yt-dlp even with a session.
+- Posts and Reels use a different extractor, with a logged-in API path and a
+  logged-out fallback.
+
+**Changes**
+- `host.log` now has one line per job start, with names, domains and the count, and
+  never values. For example:
+  `job 1a2b… cookies: 9 for .instagram.com (csrftoken, datr, ds_user_id, ig_did, mid, rur, sessionid, wd); www.instagram.com (…)`,
+  or `cookies: none`.
+- The extension now forwards `httpOnly`, and cookies.txt writes those cookies as
+  `#HttpOnly_<domain>`, the way browsers export them. This is cosmetic for yt-dlp,
+  which loads both forms (tested).
+- Tests:
+  - `cookiefile/ytdlp_test.go` builds cookies.txt from sample `chrome.cookies` data
+    (exact lines, 6 tabs each, session expiry, HttpOnly prefix) and checks the
+    log summary leaks no values.
+  - The real-yt-dlp check runs when `QD_YTDLP` points at yt-dlp.exe and is skipped
+    otherwise.
+  - A control-character check on the message catalogues.
+
+**Facebook stories**: the other failure in the log ("Unsupported URL") is yt-dlp
+having **no Facebook story extractor**, not a cookie problem. Like Instagram stories,
+these wait for the Phase 5 adapters.
+
+**For Phase 3**: Chrome loads the whole unpacked folder, so `extension\` currently
+ships `node_modules` (≈24 MB), the TypeScript sources and the tests. Phase 3 adds a
+build step that assembles a clean `extension\dist\` (or a build output folder)
+containing only `manifest.json`, `_locales`, `icons`, `panel.*`, `rules.json`,
+`src\content.css` and the compiled JS without source maps. That folder is what gets
+loaded and released, and the key/ID stays the same.

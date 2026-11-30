@@ -63,7 +63,10 @@
     "message": "ใช้งานเอนจินไม่ได้"
   },
   "engineVersion": {
-    "message": "เอนจิน $1"
+    "message": "เอนจิน v2 (qd-host $1)"
+  },
+  "engineUnexpected": {
+    "message": "เอนจินไม่ตรงรุ่น $1 – ให้รัน host\\register-v2.ps1"
   },
   "masterToggleTitle": {
     "message": "ตรวจจับสื่อบนหน้าเว็บ"

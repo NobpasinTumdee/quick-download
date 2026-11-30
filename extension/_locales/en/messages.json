@@ -64,7 +64,10 @@
     "message": "engine unavailable"
   },
   "engineVersion": {
-    "message": "engine $1"
+    "message": "v2 engine (qd-host $1)"
+  },
+  "engineUnexpected": {
+    "message": "unexpected engine $1 – run host\\register-v2.ps1"
   },
   "masterToggleTitle": {
     "message": "Detect media on pages"

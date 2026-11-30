@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/quick-download/backend/internal/cookiefile"
 	"log"
 	"net"
 	"net/http"
@@ -136,6 +137,7 @@ func (m *Manager) worker(ctx context.Context, id int) {
 				continue // stays queued in the journal; resumes next time
 			}
 			log.Printf("worker %d: starting %s", id, job.URL)
+			log.Printf("job %s cookies: %s", job.ID, cookiefile.Summary(job.req.Cookies))
 			m.running.Add(1)
 			m.execute(ctx, job)
 			m.persist(job)

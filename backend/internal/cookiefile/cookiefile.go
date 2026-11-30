@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -21,10 +22,13 @@ import (
 
 // Cookie mirrors the fields of chrome.cookies.Cookie that a cookie jar needs.
 type Cookie struct {
-	Domain   string  `json:"domain"`
-	HostOnly bool    `json:"hostOnly,omitempty"`
-	Path     string  `json:"path"`
-	Secure   bool    `json:"secure,omitempty"`
+	Domain   string `json:"domain"`
+	HostOnly bool   `json:"hostOnly,omitempty"`
+	Path     string `json:"path"`
+	Secure   bool   `json:"secure,omitempty"`
+	// HTTPOnly only changes how the line is written (#HttpOnly_ prefix, as
+	// browsers export it); yt-dlp strips the prefix and loads the cookie.
+	HTTPOnly bool    `json:"httpOnly,omitempty"`
 	Name     string  `json:"name"`
 	Value    string  `json:"value"`
 	Expires  float64 `json:"expirationDate,omitempty"` // seconds since epoch; 0 = session cookie
@@ -67,6 +71,9 @@ func Netscape(cookies []Cookie, now time.Time) []byte {
 		expires := int64(c.Expires)
 		if expires <= 0 {
 			expires = now.Add(sessionLifetime).Unix()
+		}
+		if c.HTTPOnly {
+			domain = "#HttpOnly_" + domain
 		}
 		fmt.Fprintf(&b, "%s\t%s\t%s\t%s\t%d\t%s\t%s\n",
 			domain, subdomains, path, upperBool(c.Secure), expires, c.Name, c.Value)
@@ -160,6 +167,34 @@ func clean(fields ...string) bool {
 		}
 	}
 	return true
+}
+
+// Summary describes cookies for the log: the count, and the names per
+// domain, never a value: "5 for .instagram.com (csrftoken, sessionid)".
+func Summary(cookies []Cookie) string {
+	if len(cookies) == 0 {
+		return "none"
+	}
+	byDomain := map[string][]string{}
+	for _, c := range cookies {
+		d := c.Domain
+		if !c.HostOnly && !strings.HasPrefix(d, ".") {
+			d = "." + d
+		}
+		byDomain[d] = append(byDomain[d], c.Name)
+	}
+	domains := make([]string, 0, len(byDomain))
+	for d := range byDomain {
+		domains = append(domains, d)
+	}
+	sort.Strings(domains)
+	parts := make([]string, 0, len(domains))
+	for _, d := range domains {
+		names := byDomain[d]
+		sort.Strings(names)
+		parts = append(parts, d+" ("+strings.Join(names, ", ")+")")
+	}
+	return fmt.Sprintf("%d for %s", len(cookies), strings.Join(parts, "; "))
 }
 
 func upperBool(v bool) string {

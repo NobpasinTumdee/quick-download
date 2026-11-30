@@ -307,6 +307,8 @@ test('English and Thai have exactly the same keys, none empty', () => {
   for (const [lang, table] of [['en', en], ['th', th]]) {
     for (const [key, entry] of Object.entries(table)) {
       assert.ok(entry.message?.trim(), `${lang}.${key} is empty`);
+      // A stray backslash escape (\r, \t) in the JSON shows up as a control character.
+      assert.ok(!/[\u0000-\u001f]/.test(entry.message), `${lang}.${key} has a control character`);
       // A placeholder dropped in translation shows the wrong value, or none.
       const holes = (s) => [...s.matchAll(/\$(\d)/g)].map((m) => m[1]).sort().join();
       assert.equal(holes(th[key].message), holes(en[key].message), `${key}: placeholders differ`);

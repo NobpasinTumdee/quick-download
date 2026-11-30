@@ -509,7 +509,9 @@ function showStatus(next: HostStatus): void {
   engine.classList.toggle('online', next.connected);
   engine.classList.toggle('offline', !next.connected);
   engine.textContent = next.connected
-    ? t('engineVersion', next.hello?.hostVersion ?? '?')
+    ? next.hello?.host === 'qd-host'
+      ? t('engineVersion', next.hello.hostVersion)
+      : t('engineUnexpected', next.hello?.hostVersion ?? '?')
     : next.errorCode
       ? t('engineUnavailable')
       : t('engineIdle');

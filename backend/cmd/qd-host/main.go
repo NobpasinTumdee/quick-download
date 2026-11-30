@@ -43,6 +43,11 @@ import (
 // in the host manifest; this is a second check in case the manifest is edited.
 var expectedOrigin = ""
 
+// version is the qd-host build, set by register-v2.ps1 and the release build
+// (-X main.version=...). It is separate from config.Version, which the v1
+// daemon also reports, so the UI can tell the two engines apart.
+var version = "2.0.0-dev"
+
 const (
 	idleExit      = 10 * time.Minute
 	settleTimeout = 10 * time.Second
@@ -78,7 +83,7 @@ func run(stdin io.Reader, stdout io.Writer, args []string) int {
 	if len(args) > 0 {
 		origin = args[0]
 	}
-	log.Printf("start pid=%d origin=%q version=%s", os.Getpid(), origin, config.Version)
+	log.Printf("start pid=%d origin=%q version=%s", os.Getpid(), origin, version)
 	if expectedOrigin != "" && origin != expectedOrigin {
 		log.Printf("refusing caller %q", origin)
 		fatal(out, "this host only serves the Quick Download extension")

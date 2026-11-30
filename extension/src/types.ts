@@ -42,6 +42,8 @@ export interface HostCookie {
   hostOnly?: boolean;
   path: string;
   secure?: boolean;
+  /** Only changes how cookies.txt marks the line (#HttpOnly_). */
+  httpOnly?: boolean;
   name: string;
   value: string;
   expirationDate?: number;
@@ -74,6 +76,8 @@ export interface HostReply<T = Record<string, unknown>> {
 
 /** What qd-host says when the port opens. */
 export interface HelloInfo {
+  /** "qd-host" for the v2 engine; anything else is not the engine we expect. */
+  host?: string;
   hostVersion: string;
   protocol: number;
   toolsReady: boolean;

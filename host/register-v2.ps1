@@ -58,7 +58,9 @@ if (-not $SkipBuild) {
     Push-Location (Join-Path $RepoRoot 'backend')
     try {
         $env:GOOS = 'windows'; $env:GOARCH = 'amd64'
-        go build -trimpath -ldflags "-s -w -X main.expectedOrigin=$Origin" -o $ExePath ./cmd/qd-host
+        $commit = (git rev-parse --short HEAD 2>$null)
+        $Version = if ($commit) { "2.0.0-dev+$commit" } else { "2.0.0-dev" }
+        go build -trimpath -ldflags "-s -w -X main.expectedOrigin=$Origin -X main.version=$Version" -o $ExePath ./cmd/qd-host
         if ($LASTEXITCODE -ne 0) {
             throw "go build failed. If qd-host.exe is running, close the browser (or wait for it to exit) and retry."
         }

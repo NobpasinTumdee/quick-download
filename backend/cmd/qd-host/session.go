@@ -144,7 +144,8 @@ func (s *session) dispatch(msg message) (any, error) {
 		}
 		tools := s.cfg.Tools()
 		return map[string]any{
-			"hostVersion": config.Version,
+			"host":        "qd-host",
+			"hostVersion": version,
 			"protocol":    protocolVersion,
 			"toolsReady":  tools.Ready(),
 			"tools":       tools,
