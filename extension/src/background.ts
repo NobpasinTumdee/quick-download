@@ -1,63 +1,67 @@
 /**
- * Quick Download — MV3 service worker.
+ * Quick Download - MV3 service worker.
  *
  * Responsibilities:
  *   1. Sniff network responses for downloadable media, including the streaming
  *      manifests (HLS/DASH) that modern sites hide their video behind.
- *   2. Ask the page for thumbnails (content.ts) when the popup opens.
+ *   2. Scan the page (content.ts) when a UI opens: thumbnails, and page images
+ *      and videos as entries of their own.
  *   3. Optionally take over downloads Chrome starts itself.
- *   4. Forward chosen URLs to the Go engine over Native Messaging.
+ *   4. Talk to qd-host over one Native Messaging port (hostClient.ts): queue
+ *      downloads, relay progress to the UI, announce finished ones.
  *
  * Detection notes (MV3 reality check):
  *   - Blocking webRequest is gone in MV3, but OBSERVING responses is not:
- *     chrome.webRequest.onHeadersReceived still fires, it just cannot modify
- *     anything. That is all we need, and it gives us Content-Type and
+ *     onHeadersReceived still fires and gives us Content-Type and
  *     Content-Length, which a URL pattern alone cannot.
  *   - Streaming video never appears as a single file. The page fetches a
- *     manifest (.m3u8 / .mpd) and then thousands of segments, and hands the
- *     result to <video> as a blob: URL. A blob: URL is meaningless outside the
- *     page, so the only downloadable handle is the MANIFEST — that is what we
- *     capture, and what yt-dlp turns back into one file.
- *   - declarativeNetRequest is included as a second signal via
- *     onRuleMatchedDebug. That event only fires for UNPACKED extensions, so it
- *     is a development aid, never the primary path.
- *   - A service worker is killed when idle, so ALL state lives in
- *     chrome.storage.session, never in module scope.
+ *     manifest (.m3u8 / .mpd) and then thousands of segments, and plays the
+ *     result from a blob: URL. The MANIFEST is the downloadable handle.
+ *   - A service worker is killed when idle, so detection state lives in
+ *     chrome.storage.session, never in module scope. The host connection is
+ *     the exception: while its port is open the worker stays alive.
  */
 
-import { installContextMenus, registerContextMenus } from './contextMenu.js';
+import { errorText, installContextMenus, registerContextMenus } from './contextMenu.js';
 import {
-  EngineFeed,
+  HostClient,
   hasActiveJobs,
   snapshotStates,
   terminalTransitions,
-} from './engineSocket.js';
+} from './hostClient.js';
 import {
   classify,
   cleanPageUrl,
+  guessName,
   hostInList,
-  youTubeThumbnail,
-  youTubeVideoId,
+  isFeedPage,
   isSiteHost,
   isWatchPageUrl,
   isYouTubeHost,
+  itemsFromScan,
+  MIN_PAGE_IMAGE_EDGE,
+  pageDownloadTarget,
   sniffDecision,
+  youTubeThumbnail,
+  youTubeVideoId,
   IMAGE_EXT_RE,
   MEDIA_EXT_RE,
 } from './filters.js';
+import { initI18n, t } from './i18n.js';
 import {
+  ERROR_NEED_PERMALINK,
   NATIVE_HOST,
-  DEFAULT_SETTINGS,
-  type HostRequest,
-  type HostResponse,
-  type JobProgress,
-  type MediaItem,
-  type MediaKind,
-  type Quality,
-  type EngineInfo,
-  type ScanResult,
   PROGRESS_PORT,
+  migrateSettings,
+  type DownloadRequest,
+  type HostCookie,
+  type HostReply,
+  type JobProgress,
+  type LinkLevels,
+  type MediaItem,
   type ProgressPush,
+  type Quality,
+  type ScanResult,
   type Settings,
   type StreamType,
   type UiMessage,
@@ -83,9 +87,6 @@ async function getItems(): Promise<MediaItem[]> {
 
 async function setItems(items: MediaItem[]): Promise<void> {
   const trimmed = items.slice(0, MAX_ITEMS);
-
-  // Enforce the thumbnail budget: keep data: URLs on the newest entries only.
-  // Remote-URL thumbnails cost nothing, so they are exempt.
   let dataUrls = 0;
   for (const item of trimmed) {
     if (item.thumbnail?.startsWith('data:')) {
@@ -93,11 +94,9 @@ async function setItems(items: MediaItem[]): Promise<void> {
       if (dataUrls > MAX_THUMBNAILS) delete item.thumbnail;
     }
   }
-
   try {
     await chrome.storage.session.set({ [STORAGE_KEY]: trimmed });
   } catch (err) {
-    // Quota exceeded: retry once with every heavy thumbnail stripped.
     console.warn('[quick-download] session storage full, dropping thumbnails', err);
     for (const item of trimmed) {
       if (item.thumbnail?.startsWith('data:')) delete item.thumbnail;
@@ -108,7 +107,7 @@ async function setItems(items: MediaItem[]): Promise<void> {
 
 async function getSettings(): Promise<Settings> {
   const bag = await chrome.storage.local.get(SETTINGS_KEY);
-  return { ...DEFAULT_SETTINGS, ...((bag[SETTINGS_KEY] as Partial<Settings>) ?? {}) };
+  return migrateSettings(bag[SETTINGS_KEY] as Partial<Settings> | undefined);
 }
 
 async function saveSettings(patch: Partial<Settings>): Promise<Settings> {
@@ -122,28 +121,23 @@ async function isEnabled(): Promise<boolean> {
   return (await getSettings()).enabled !== false;
 }
 
+/** Loads the UI language; resolves before anything shows text. */
+let i18nReady: Promise<unknown> = (async () => initI18n((await getSettings()).language))();
+
 /**
- * Greys out the toolbar icon while sniffing is off.
- *
- * The icon is desaturated at runtime from the real PNG rather than shipping a
- * second set of assets: fetch it, draw it into an OffscreenCanvas with a
- * grayscale filter, and hand chrome.action the resulting ImageData. Service
- * workers have no DOM, but OffscreenCanvas works there.
+ * Greys out the toolbar icon while sniffing is off, by desaturating the real
+ * PNG at runtime with an OffscreenCanvas rather than shipping a second set.
  */
 async function paintActionIcon(enabled: boolean): Promise<void> {
   try {
+    await i18nReady;
     if (enabled) {
-      // Restoring means clearing the override so the manifest icons apply.
-      await chrome.action.setIcon({ path: {
-        16: 'icons/icon16.png',
-        32: 'icons/icon32.png',
-        48: 'icons/icon48.png',
-        128: 'icons/icon128.png',
-      } });
-      await chrome.action.setTitle({ title: 'Quick Download' });
+      await chrome.action.setIcon({
+        path: { 16: 'icons/icon16.png', 32: 'icons/icon32.png', 48: 'icons/icon48.png', 128: 'icons/icon128.png' },
+      });
+      await chrome.action.setTitle({ title: t('appName') });
       return;
     }
-
     const imageData: Record<number, ImageData> = {};
     for (const size of [16, 32, 48]) {
       const response = await fetch(chrome.runtime.getURL(`icons/icon${size}.png`));
@@ -157,137 +151,174 @@ async function paintActionIcon(enabled: boolean): Promise<void> {
       bitmap.close();
     }
     await chrome.action.setIcon({ imageData });
-    await chrome.action.setTitle({ title: 'Quick Download - sniffing is off' });
+    await chrome.action.setTitle({ title: t('actionTitleOff') });
   } catch (err) {
-    // A failed repaint must never break the toggle itself.
     console.debug('[quick-download] could not repaint the action icon', err);
   }
 }
 
 // ---------------------------------------------------------------------------
-// Native messaging
+// The host
 // ---------------------------------------------------------------------------
 
+/** The most recent snapshot, replayed to a UI the moment it opens. */
+let latestJobs: JobProgress[] = [];
+
 /**
- * sendNativeMessage spawns a fresh host process per call and tears it down
- * once the reply arrives — which is exactly why the Go host is only a relay to
- * a long-lived daemon. Wrapped in a promise with lastError handling so a
- * missing host manifest surfaces as a readable error instead of a silent drop.
+ * The state each job was in when we last looked. In memory on purpose: if
+ * the worker restarts, a job that finished meanwhile is history, not news.
  */
-function sendToHost(message: HostRequest): Promise<HostResponse> {
-  return new Promise((resolve) => {
-    try {
-      chrome.runtime.sendNativeMessage(NATIVE_HOST, message, (response) => {
-        const err = chrome.runtime.lastError;
-        if (err) {
-          resolve({
-            ok: false,
-            type: message.type,
-            error:
-              `${err.message ?? 'native host unreachable'} — is the host manifest ` +
-              `registered and does its allowed_origins list this extension id?`,
-          });
-          return;
-        }
-        resolve((response as HostResponse) ?? { ok: false, type: message.type, error: 'empty reply' });
-      });
-    } catch (e) {
-      resolve({ ok: false, type: message.type, error: String(e) });
-    }
-  });
+let lastStates = new Map<string, string>();
+
+/** UIs currently listening. */
+const uiPorts = new Set<chrome.runtime.Port>();
+
+const host = new HostClient({
+  connect: () => chrome.runtime.connectNative(NATIVE_HOST) as unknown as import('./hostClient.js').PortLike,
+  lastError: () => chrome.runtime.lastError?.message,
+  helloFields: async () => ({
+    cleanupDays: (await getSettings()).partialCleanupDays,
+    extVersion: chrome.runtime.getManifest().version,
+  }),
+  onSnapshot: (jobs) => void onSnapshot(jobs),
+  onStatus: () => pushToUi(),
+});
+
+async function onSnapshot(jobs: JobProgress[]): Promise<void> {
+  latestJobs = jobs;
+  const finished = terminalTransitions(lastStates, jobs);
+  lastStates = snapshotStates(jobs);
+  for (const job of finished) await announce(job);
+
+  // While the host works, the port stays open: closing it would stop the
+  // downloads (the host treats EOF as "the browser went away").
+  if (hasActiveJobs(jobs)) {
+    host.hold('jobs');
+    host.release('enqueue');
+  } else {
+    host.release('jobs');
+  }
+  pushToUi();
 }
 
-/** Collects the cookies a normal page request would have carried. */
-async function cookieHeaderFor(url: string): Promise<string> {
+/** Keeps the port up between queuing a download and the host reporting it. */
+function holdForEnqueue(): void {
+  host.hold('enqueue');
+  setTimeout(() => host.release('enqueue'), ENQUEUE_HOLD_MS);
+}
+const ENQUEUE_HOLD_MS = 30_000;
+
+/** One notification per job, per outcome. */
+async function announce(job: JobProgress): Promise<void> {
+  if (job.state === 'canceled') return; // the user did that on purpose
+  const settings = await getSettings();
+  if (settings.notifyOnComplete === false) return;
+  if (await alreadyNotified(job.id)) return;
+  await i18nReady;
+  const ok = job.state === 'completed';
+  const name = job.filename || job.url;
+  const why = job.errorCode ? errorText({ errorCode: job.errorCode, error: job.error }, t) : job.error ?? '';
   try {
-    const cookies = await chrome.cookies.getAll({ url });
-    return cookies.map((c) => `${c.name}=${c.value}`).join('; ');
+    chrome.notifications.create(`qd-${job.id}`, {
+      type: 'basic',
+      iconUrl: chrome.runtime.getURL('icons/icon128.png'),
+      title: ok ? t('notifyComplete') : t('notifyFailed'),
+      message: ok ? name : `${name}\n${why}`.trim(),
+      silent: false,
+    });
+  } catch (err) {
+    console.debug('[quick-download] notification failed', err);
+  }
+}
+
+/** Job ids already announced, in session storage so a respawn cannot repeat them. */
+const NOTIFIED_KEY = 'notifiedJobs';
+
+async function alreadyNotified(id: string): Promise<boolean> {
+  try {
+    const bag = await chrome.storage.session.get(NOTIFIED_KEY);
+    const ids = (bag[NOTIFIED_KEY] as string[] | undefined) ?? [];
+    if (ids.includes(id)) return true;
+    await chrome.storage.session.set({ [NOTIFIED_KEY]: [...ids, id].slice(-200) });
+    return false;
   } catch {
-    return '';
+    return false;
   }
 }
 
 /**
- * Cookies are only collected for domains the user has explicitly allowed.
+ * Cookies for a download, only for domains the user allowed.
  *
- * Forwarding a session cookie to a local process is the most sensitive thing
- * this extension does, and for most sites it buys nothing: public media needs
- * no credentials. Worse, on YouTube it actively breaks downloads by tripping
- * the anti-bot check. So the default is to send none, and the allowlist names
- * the few sites (Instagram, Facebook) where a login really is required.
- *
- * Both the media URL and the page it came from are checked: on Instagram the
- * page is instagram.com while the file lives on cdninstagram.com, and the
- * useful cookie belongs to the page.
+ * Forwarding a session to a local process is the most sensitive thing this
+ * extension does, and most media needs none; on YouTube cookies even trip the
+ * anti-bot check. So nothing is sent unless the download URL or the page it
+ * came from is on the allowlist (default: Instagram and Facebook). Both sets
+ * are sent with their domains: the host's HTTP engine sends each cookie only
+ * where it belongs, and yt-dlp gets them as a private cookies.txt.
  */
-async function cookieFor(
-  settings: Settings,
-  downloadUrl: string,
-  pageUrl?: string,
-): Promise<string> {
+async function cookiesFor(settings: Settings, url: string, pageUrl?: string): Promise<HostCookie[]> {
   const allowlist = settings.cookieAllowlist ?? [];
-  const targetAllowed = hostInList(downloadUrl, allowlist);
-  const pageAllowed = !!pageUrl && hostInList(pageUrl, allowlist);
-  if (!targetAllowed && !pageAllowed) return '';
-
-  // Prefer cookies scoped to the actual request; fall back to the page's.
-  const direct = targetAllowed ? await cookieHeaderFor(downloadUrl) : '';
-  if (direct) return direct;
-  return pageAllowed && pageUrl ? cookieHeaderFor(pageUrl) : '';
+  const targets = [url, pageUrl].filter((u): u is string => !!u && hostInList(u, allowlist));
+  const out = new Map<string, HostCookie>();
+  for (const target of targets) {
+    try {
+      for (const c of await chrome.cookies.getAll({ url: target })) {
+        out.set(`${c.domain}|${c.path}|${c.name}`, {
+          domain: c.domain,
+          hostOnly: c.hostOnly,
+          path: c.path,
+          secure: c.secure,
+          name: c.name,
+          value: c.value,
+          expirationDate: c.expirationDate,
+        });
+      }
+    } catch {
+      /* no access to that URL's cookies */
+    }
+  }
+  return [...out.values()];
 }
 
 /**
- * Sends one URL to the engine, carrying the browser context (referrer, cookies,
- * user agent) so that protected media resolves the same way it did in the page.
- *
- * For streams this context is not a nicety: a bare manifest URL fetched without
- * the page's Referer and cookies is a 403 on most CDNs.
+ * Sends one URL to the engine, carrying the browser context (referrer,
+ * cookies, user agent) so protected media resolves the way it did in the page.
  */
 async function startDownload(
   url: string,
-  opts: {
-    filename?: string;
-    pageUrl?: string;
-    kind?: StreamType;
-    mime?: string;
-    title?: string;
-    quality?: Quality;
-  } = {},
-): Promise<HostResponse> {
-  // The save path is a user setting rather than a per-call argument: it applies
-  // to every download, including ones started from the context menu.
+  opts: { filename?: string; pageUrl?: string; kind?: StreamType; mime?: string; title?: string; quality?: Quality } = {},
+): Promise<HostReply> {
   const settings = await getSettings();
-
-  const response = await sendToHost({
-    type: 'download',
+  const request: DownloadRequest = {
     url,
     filename: opts.filename,
     referrer: opts.pageUrl,
-    cookie: await cookieFor(settings, url, opts.pageUrl),
+    cookies: await cookiesFor(settings, url, opts.pageUrl),
     userAgent: navigator.userAgent,
     kind: opts.kind ?? classify(url, opts.mime ?? ''),
     mime: opts.mime,
     title: opts.title,
     quality: opts.quality ?? settings.defaultQuality,
-    savePath: settings.savePath?.trim() || undefined,
-    requestId: crypto.randomUUID(),
-  });
-
-  // Watch for what we just queued, so its completion is announced even if no
-  // popup is ever opened.
-  if (response.ok) holdForEnqueue();
-
-  await flash(response.ok ? '✓' : '!', response.ok ? '#22c55e' : '#ef4444');
-  if (!response.ok) {
-    console.warn('[quick-download] engine refused the job:', response.error);
-    reportProblem('Download failed to start', response.error ?? 'unknown error');
-  }
-  return response;
+    savePath: settings.savePath || undefined,
+  };
+  const reply = await host.request('enqueue', { request });
+  if (reply.ok) holdForEnqueue();
+  const result: HostReply = { ...reply, errorCode: reply.errorCode ?? host.currentStatus.errorCode };
+  await flash(reply.ok ? '✓' : '!', reply.ok ? '#22c55e' : '#ef4444');
+  if (!reply.ok) console.warn('[quick-download] the engine refused the job:', reply.error);
+  return result;
 }
 
-/** Failures surface in the popup and the log. */
-function reportProblem(title: string, message: string): void {
-  console.info(`[quick-download] ${title}: ${message}`);
+/** Resume, retry and the rest; resume and retry carry fresh cookies. */
+async function jobAction(action: string, jobId: string): Promise<HostReply> {
+  if (action === 'resume' || action === 'retry') {
+    const job = latestJobs.find((j) => j.id === jobId);
+    const cookies = job ? await cookiesFor(await getSettings(), job.url, job.referrer) : [];
+    const reply = await host.request(action, { jobId, cookies });
+    if (reply.ok) holdForEnqueue();
+    return reply;
+  }
+  return host.request(action, { jobId });
 }
 
 async function flash(text: string, color: string): Promise<void> {
@@ -304,50 +335,46 @@ async function refreshBadge(): Promise<void> {
   await chrome.action.setBadgeBackgroundColor({ color: '#6ea8fe' });
 }
 
-function labelFor(streamType: StreamType, kind: MediaKind): string | undefined {
+function labelKeyFor(streamType: StreamType): string | undefined {
   switch (streamType) {
     case 'hls':
-      return 'HLS stream';
+      return 'labelHls';
     case 'dash':
-      return 'DASH stream';
+      return 'labelDash';
     case 'site':
-      return 'page extract';
+      return 'labelPage';
     default:
       return undefined;
   }
-}
-
-function guessName(url: string, kind: MediaKind, title?: string): string {
-  // Manifests are named master.m3u8 / index.mpd on every site in the world,
-  // so the page title is the only useful name for a stream.
-  if (kind === 'stream') {
-    const base = (title ?? '').trim().replace(/[\\/:*?"<>|]/g, '_').slice(0, 120);
-    return base || 'stream';
-  }
-  try {
-    const path = new URL(url).pathname;
-    const base = decodeURIComponent(path.split('/').filter(Boolean).pop() ?? '');
-    if (base && base.includes('.')) return base;
-  } catch {
-    /* fall through */
-  }
-  return `${kind}-${Date.now()}`;
 }
 
 // ---------------------------------------------------------------------------
 // Detection
 // ---------------------------------------------------------------------------
 
-async function remember(item: MediaItem): Promise<void> {
+async function remember(...found: MediaItem[]): Promise<void> {
+  if (!found.length) return;
   const items = await getItems();
-  // Same URL in the same tab is the same file: refresh it instead of piling up.
-  // This is what stops a live HLS playlist — re-fetched every few seconds —
-  // from producing hundreds of identical entries.
-  const existing = items.findIndex((i) => i.url === item.url && i.tabId === item.tabId);
-  if (existing >= 0) {
-    items[existing] = { ...items[existing], ...item, thumbnail: items[existing].thumbnail ?? item.thumbnail };
-  } else {
-    items.unshift(item);
+  for (const item of found) {
+    // Same URL in the same tab is the same file: refresh it instead of piling
+    // up. This stops a live HLS playlist, re-fetched every few seconds, from
+    // producing hundreds of identical entries.
+    const existing = items.findIndex((i) => i.url === item.url && i.tabId === item.tabId);
+    if (existing >= 0) {
+      const prev = items[existing];
+      items[existing] = {
+        ...prev,
+        ...item,
+        id: prev.id,
+        // A network find knows the size and type; keep them.
+        size: item.size || prev.size,
+        mime: item.mime || prev.mime,
+        source: prev.source === 'network' ? 'network' : item.source,
+        thumbnail: prev.thumbnail ?? item.thumbnail,
+      };
+    } else {
+      items.unshift(item);
+    }
   }
   await setItems(items);
   await refreshBadge();
@@ -365,21 +392,14 @@ chrome.webRequest.onHeadersReceived.addListener(
 async function inspect(details: chrome.webRequest.WebResponseHeadersDetails): Promise<void> {
   try {
     if (details.statusCode >= 400) return;
-    if (details.url.includes('127.0.0.1:') || details.url.includes('localhost:')) return;
-    // Master switch: do no work at all while sniffing is off.
     if (!(await isEnabled())) return;
 
     const headers = details.responseHeaders ?? [];
-    const header = (name: string): string =>
-      headers.find((h) => h.name.toLowerCase() === name)?.value ?? '';
-
+    const header = (name: string): string => headers.find((h) => h.name.toLowerCase() === name)?.value ?? '';
     const mime = header('content-type').split(';')[0].trim().toLowerCase();
     const size = Number.parseInt(header('content-length') || '0', 10) || 0;
-
     const settings = await getSettings();
 
-    // One gate for everything: size floor, ad/telemetry hosts, stream segments,
-    // extractor-only CDNs and page URLs are all decided here.
     const decision = sniffDecision(details.url, mime, size, {
       smartFilter: settings.smartFilter !== false,
       minBytes: Math.max(0, (settings.minFileSizeKB ?? 0) * 1024),
@@ -405,10 +425,11 @@ async function inspect(details: chrome.webRequest.WebResponseHeadersDetails): Pr
       }
     }
 
-    // On an extractor site, a stray media/manifest request is not the download
-    // the user wants — the page entry is. Suppress it so YouTube shows exactly
-    // one row instead of a dozen CDN and API URLs.
-    if (pageUrl && isSiteHost(pageUrl) && isWatchPageUrl(pageUrl)) {
+    // On a video page of an extractor site, a stray media/manifest request is
+    // not the download the user wants - the page entry is, so YouTube shows
+    // one row instead of a dozen CDN URLs. Images stay: a photo post's photos
+    // are exactly what the user came for, and yt-dlp cannot fetch them.
+    if (kind !== 'image' && pageUrl && isSiteHost(pageUrl) && isWatchPageUrl(pageUrl)) {
       console.debug('[quick-download] ignored (extractor page owns this tab): %s', details.url);
       return;
     }
@@ -425,25 +446,12 @@ async function inspect(details: chrome.webRequest.WebResponseHeadersDetails): Pr
       pageUrl,
       pageTitle,
       seenAt: Date.now(),
-      label: labelFor(streamType, kind),
+      labelKey: labelKeyFor(streamType),
+      source: 'network',
     });
   } catch (e) {
     console.debug('[quick-download] inspect failed', e);
   }
-}
-
-/**
- * Secondary signal from declarativeNetRequest. onRuleMatchedDebug only fires
- * for unpacked extensions; it is a development aid, not the primary detector.
- */
-if (chrome.declarativeNetRequest?.onRuleMatchedDebug) {
-  chrome.declarativeNetRequest.onRuleMatchedDebug.addListener((info) => {
-    console.debug(
-      '[quick-download] DNR rule %d matched %s',
-      info.rule.ruleId,
-      info.request.url,
-    );
-  });
 }
 
 // Forget a tab's finds when it goes away.
@@ -456,32 +464,21 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
 chrome.tabs.onActivated.addListener(() => void refreshBadge());
 
 // ---------------------------------------------------------------------------
-// Thumbnails
+// Page scan: thumbnails and page media
 // ---------------------------------------------------------------------------
 
-/**
- * Injects content.ts into a tab and asks it to scan the DOM.
- *
- * Injection happens on demand rather than through a declared content script:
- * a video's frame is only capturable once it is actually playing, and running
- * a scanner on every page all the time would be pure overhead.
- */
+/** Injects content.ts (idempotent) and asks it to scan the DOM. */
 async function scanTab(tabId: number): Promise<ScanResult | null> {
   if (!(await isEnabled())) return null;
   try {
-    await chrome.scripting.executeScript({
-      target: { tabId },
-      files: ['dist/content.js'],
-    });
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['dist/content.js'] });
   } catch (err) {
-    // chrome:// pages, the web store, PDFs and cross-origin iframes refuse
-    // injection. That is expected — we simply have no thumbnails there.
+    // chrome:// pages, the web store and PDFs refuse injection.
     console.debug('[quick-download] cannot inject scanner', err);
     return null;
   }
-
   try {
-    return (await chrome.tabs.sendMessage(tabId, { kind: 'qd-scan' })) as ScanResult;
+    return (await chrome.tabs.sendMessage(tabId, { kind: 'qd-scan' }, { frameId: 0 })) as ScanResult;
   } catch (err) {
     console.debug('[quick-download] scanner did not answer', err);
     return null;
@@ -489,31 +486,28 @@ async function scanTab(tabId: number): Promise<ScanResult | null> {
 }
 
 /**
- * Merges DOM findings into the sniffed list.
- *
- * The join is deliberately loose. A sniffed HLS manifest and the <video>
- * element playing it share no URL — the element's src is a blob: — so we match
- * on the tab instead: if a page has exactly one video area, its frame is the
- * right preview for the stream we sniffed there.
+ * Adds the page's own images and videos to the list, and gives sniffed
+ * entries a preview. A sniffed HLS manifest and the <video> playing it share
+ * no URL (the element plays a blob:), so streams take the page's video frame,
+ * or its artwork when the frame is cross-origin.
  */
-async function attachThumbnails(tabId: number): Promise<void> {
+async function scanAndMerge(tabId: number): Promise<void> {
   const settings = await getSettings();
   if (!settings.captureThumbnails) return;
-
   const scan = await scanTab(tabId);
-  if (!scan?.media?.length) return;
+  if (!scan) return;
 
+  await remember(
+    ...itemsFromScan(scan, tabId, { captureImages: settings.captureImages, minImageEdge: MIN_PAGE_IMAGE_EDGE }),
+  );
+
+  if (!scan.media?.length && !scan.pageThumbnail) return;
   const items = await getItems();
   const videoThumb = scan.media.find((m) => m.tag === 'video' && m.thumbnail)?.thumbnail;
   const videoMeta = scan.media.find((m) => m.tag === 'video');
-  // og:image / the YouTube still, used when no <video> frame was readable.
-  const pageThumb = scan.pageThumbnail;
-
   let changed = false;
   for (const item of items) {
     if (item.tabId !== tabId || item.thumbnail) continue;
-
-    // Exact URL match first: direct <video src> and <img src> hits.
     const exact = scan.media.find((m) => m.src && m.src === item.url);
     if (exact?.thumbnail) {
       item.thumbnail = exact.thumbnail;
@@ -523,29 +517,22 @@ async function attachThumbnails(tabId: number): Promise<void> {
       changed = true;
       continue;
     }
-
-    // Streams have no matchable URL: use the page's video frame, and if the
-    // canvas was tainted (the usual case for HLS and YouTube), the page's own
-    // artwork. This is what stops streams from showing a bare icon.
     if (item.kind === 'stream') {
-      const thumb = videoThumb ?? pageThumb;
+      const thumb = videoThumb ?? scan.pageThumbnail;
       if (thumb) {
         item.thumbnail = thumb;
         item.duration ??= videoMeta?.duration;
         item.width ??= videoMeta?.width;
         item.height ??= videoMeta?.height;
         changed = true;
-        continue;
       }
+      continue;
     }
-
-    // An image is its own thumbnail; no DOM round trip needed.
     if (item.kind === 'image') {
       item.thumbnail = item.url;
       changed = true;
     }
   }
-
   if (changed) await setItems(items);
 }
 
@@ -554,13 +541,10 @@ async function pageItemFor(tabId: number): Promise<MediaItem | null> {
   try {
     const tab = await chrome.tabs.get(tabId);
     const raw = tab.url ?? '';
-    // Only a real video page, and only after stripping the playlist and
-    // tracking parameters that would send yt-dlp down its playlist extractor.
     if (!isWatchPageUrl(raw)) return null;
     const url = cleanPageUrl(raw);
-
     return {
-      id: `page:${tabId}:${url}`,
+      id: `site:${tabId}:${url}`,
       url,
       filename: guessName(url, 'stream', tab.title),
       kind: 'stream',
@@ -571,10 +555,8 @@ async function pageItemFor(tabId: number): Promise<MediaItem | null> {
       pageUrl: url,
       pageTitle: tab.title ?? '',
       seenAt: Date.now(),
-      // A YouTube still is derivable from the URL alone, so the page entry has
-      // a real preview even before the scanner runs (or if injection fails).
       thumbnail: youTubeThumbnail(youTubeVideoId(url)) ?? tab.favIconUrl,
-      label: isYouTubeHost(url) ? 'YouTube video' : 'this page',
+      labelKey: isYouTubeHost(url) ? 'labelYouTube' : 'labelThisPage',
     };
   } catch {
     return null;
@@ -588,306 +570,146 @@ async function pageItemFor(tabId: number): Promise<MediaItem | null> {
 chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
   void (async () => {
     const settings = await getSettings();
-    const isOurs = item.url.includes('127.0.0.1:') || item.url.includes('localhost:');
     const eligible =
       settings.enabled !== false &&
       settings.interceptChromeDownloads &&
-      !isOurs &&
       /^https?:/.test(item.url) &&
       (MEDIA_EXT_RE.test(item.url) ||
         IMAGE_EXT_RE.test(item.url) ||
         item.mime?.startsWith('video/') ||
         item.mime?.startsWith('audio/'));
-
-    if (!eligible) {
-      suggest();
-      return;
-    }
-
-    // Hand it to our engine instead and stop Chrome's own transfer.
-    // suggest() is still called: having returned true from the listener we owe
-    // Chrome exactly one call, and an un-answered callback wedges the download
-    // system for every other listener.
+    // We owe Chrome exactly one suggest() call either way; an unanswered
+    // callback wedges the download system for every other listener.
     suggest();
+    if (!eligible) return;
     await chrome.downloads.cancel(item.id).catch(() => undefined);
     await chrome.downloads.erase({ id: item.id }).catch(() => undefined);
     await startDownload(item.finalUrl || item.url, {
-      filename: item.filename || undefined,
+      filename: item.filename ? item.filename.split(/[\\/]/).pop() : undefined,
       pageUrl: item.referrer,
       mime: item.mime,
     });
   })();
-
-  // Returning true keeps the suggestion callback alive for the async work.
   return true;
 });
 
 // ---------------------------------------------------------------------------
-// Context menu
+// Lifecycle, side panel and context menu
 // ---------------------------------------------------------------------------
 
-/**
- * The popup document doubles as the side panel document; ?panel=1 lets it widen
- * its layout and hide the "open in side panel" button.
- */
+const DOWNLOADS_PAGE = 'panel.html?view=downloads&page=1';
+
+async function openDownloadsPage(): Promise<void> {
+  const url = chrome.runtime.getURL(DOWNLOADS_PAGE);
+  const [existing] = await chrome.tabs.query({ url: chrome.runtime.getURL('panel.html*') });
+  if (existing?.id !== undefined) {
+    await chrome.tabs.update(existing.id, { active: true });
+    if (existing.windowId !== undefined) await chrome.windows.update(existing.windowId, { focused: true });
+    return;
+  }
+  await chrome.tabs.create({ url });
+}
+
 async function configureSidePanel(): Promise<void> {
   try {
-    await chrome.sidePanel.setOptions({ path: 'popup.html?panel=1', enabled: true });
+    await chrome.sidePanel.setOptions({ path: 'panel.html?panel=1', enabled: true });
   } catch (err) {
     console.debug('[quick-download] side panel unavailable', err);
   }
 }
 
-chrome.runtime.onStartup.addListener(() => {
-  void (async () => {
-    await paintActionIcon(await isEnabled());
-    await configureSidePanel();
-  })();
+async function setUp(): Promise<void> {
+  await i18nReady;
+  await paintActionIcon(await isEnabled());
+  await configureSidePanel();
+  // installContextMenus clears before it creates, so replaying it repairs a
+  // profile whose menus were lost and applies the current language.
+  installContextMenus((key) => t(key));
+}
 
-  // Chrome keeps context menus across restarts, so this is usually a no-op.
-  // It is here for the profile where they were lost anyway: installContextMenus
-  // clears before it creates, so replaying it costs nothing and repairs that.
-  installContextMenus();
-});
-
+chrome.runtime.onStartup.addListener(() => void setUp());
 chrome.runtime.onInstalled.addListener(() => {
   void (async () => {
-    await paintActionIcon(await isEnabled());
-    await configureSidePanel();
+    // Store migrated settings once, so v1's values are converted for good.
+    await saveSettings({});
+    await setUp();
   })();
-
-  installContextMenus();
 });
 
 /**
- * The click handler is registered at the top level, not inside onInstalled: a
- * context-menu click is one of the events that wakes a sleeping service worker,
- * and a listener added asynchronously would miss the very click that started it.
- *
- * Everything it needs is injected, which keeps the routing logic testable and
- * keeps one path to the engine - so a right-click download picks up the save
- * path, the cookie allowlist and the default quality exactly like the popup.
+ * Registered at the top level: a context-menu click is one of the events that
+ * wakes a sleeping worker, and a listener added later would miss it.
  */
 registerContextMenus({
   startDownload: (url, opts) => startDownload(url, opts),
-  openDashboard: () => sendToHost({ type: 'open_dashboard' }),
+  openDownloadsPage,
+  linksAt: async (tabId, frameId) => {
+    const reply = (await chrome.tabs.sendMessage(tabId, { kind: 'qd-links' }, { frameId })) as
+      | { links?: LinkLevels }
+      | undefined;
+    return reply?.links;
+  },
   notificationsEnabled: async () => (await getSettings()).notifyOnComplete !== false,
+  t: (key, ...subs) => t(key, ...subs),
 });
-
-// ---------------------------------------------------------------------------
-// Engine feed
-// ---------------------------------------------------------------------------
-//
-// The WebSocket to the engine lives here, not in the popup. Two things follow
-// from that, and both are the point of the exercise:
-//
-//   - completion notifications fire whether or not any UI is open, and
-//   - the popup becomes a subscriber, so opening it costs one message instead
-//     of a fresh connection and a fresh reconnect loop.
-//
-// Chrome 116+ keeps a service worker alive while its WebSocket carries traffic,
-// which is what makes this viable at all. The flip side is that a socket held
-// open forever pins the worker forever, so EngineFeed is demand-driven: see the
-// hold/release calls below.
-
-const DEFAULT_ENGINE_ORIGIN = 'http://127.0.0.1:9090';
-
-let feed: EngineFeed | null = null;
-/** Cached from the last ping, so bringing the feed up costs no extra host call. */
-let engineOrigin: string | undefined;
-let feedStarting: Promise<EngineFeed | null> | null = null;
-
-/** The most recent snapshot, replayed to a popup the moment it opens. */
-let latestJobs: JobProgress[] = [];
-
-/**
- * The state each job was in when we last looked.
- *
- * Held in memory on purpose. If the worker is torn down, this map is lost and
- * the next snapshot notifies about nothing - which is right: a job that
- * finished while nobody was watching is history, not news.
- */
-let lastStates = new Map<string, string>();
-
-/** Popups and side panels currently listening. */
-const uiPorts = new Set<chrome.runtime.Port>();
-
-/** Job ids already announced, in session storage so a respawn cannot repeat them. */
-const NOTIFIED_KEY = 'notifiedJobs';
-
-async function alreadyNotified(id: string): Promise<boolean> {
-  try {
-    const bag = await chrome.storage.session.get(NOTIFIED_KEY);
-    const ids = (bag[NOTIFIED_KEY] as string[] | undefined) ?? [];
-    if (ids.includes(id)) return true;
-    // Keep the list bounded; the engine forgets old jobs long before this.
-    await chrome.storage.session.set({ [NOTIFIED_KEY]: [...ids, id].slice(-200) });
-    return false;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Brings the feed up, resolving the engine's origin first.
- *
- * The ping doubles as the daemon's wake-up call, so this also covers the case
- * where the engine is not running yet when the first popup opens.
- */
-function ensureFeed(): Promise<EngineFeed | null> {
-  if (feed) return Promise.resolve(feed);
-  if (feedStarting) return feedStarting;
-
-  feedStarting = (async () => {
-    // A ping costs a host process, and the popup usually made one moments ago
-    // for its status chip - so reuse that answer when we have it.
-    const origin =
-      engineOrigin ?? (await sendToHost({ type: 'ping' })).dashboard ?? DEFAULT_ENGINE_ORIGIN;
-    if (!feed) {
-      feed = new EngineFeed({
-        origin,
-        onSnapshot: (jobs) => void onSnapshot(jobs),
-        onStatus: (connected) => pushToUi(connected),
-      });
-    }
-    feedStarting = null;
-    return feed;
-  })();
-
-  return feedStarting;
-}
-
-async function onSnapshot(jobs: JobProgress[]): Promise<void> {
-  latestJobs = jobs;
-
-  // Anything that just finished is announced before the states are rolled
-  // forward, because the transition is the only thing that is news.
-  const finished = terminalTransitions(lastStates, jobs);
-  lastStates = snapshotStates(jobs);
-  for (const job of finished) await announce(job);
-
-  // The engine is working: hold the socket (and therefore the worker) open.
-  // When it stops, the hold is dropped and the socket lingers briefly before
-  // closing, so a burst of downloads does not thrash the connection.
-  if (hasActiveJobs(jobs)) feed?.hold('jobs');
-  else feed?.release('jobs');
-
-  pushToUi(feed?.isConnected ?? false);
-}
-
-/** One notification per job, per outcome. */
-async function announce(job: JobProgress): Promise<void> {
-  if (job.state === 'canceled') return; // the user did that on purpose
-  const settings = await getSettings();
-  if (settings.notifyOnComplete === false) return;
-  if (await alreadyNotified(job.id)) return;
-
-  const ok = job.state === 'completed';
-  try {
-    chrome.notifications.create(`qd-${job.id}`, {
-      type: 'basic',
-      iconUrl: chrome.runtime.getURL('icons/icon128.png'),
-      title: ok ? 'Download complete' : 'Download failed',
-      message: ok ? job.filename || job.url : `${job.filename || job.url}\n${job.error ?? ''}`.trim(),
-      silent: false,
-    });
-  } catch (err) {
-    console.debug('[quick-download] notification failed', err);
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Fan-out to the UI
 // ---------------------------------------------------------------------------
 
 let pushPending = false;
+/** ~4 repaints a second is smooth; the host's full rate is not worth relaying. */
+const UI_PUSH_MS = 250;
 
-/**
- * Forwards the snapshot to every open popup.
- *
- * Throttled: the engine broadcasts several times a second, and the popup only
- * repaints a handful of progress bars from it. A dropped frame costs nothing
- * because every snapshot is absolute.
- */
-function pushToUi(connected: boolean): void {
+function pushToUi(): void {
   if (uiPorts.size === 0 || pushPending) return;
   pushPending = true;
   setTimeout(() => {
     pushPending = false;
-    const message: ProgressPush = { type: 'snapshot', jobs: latestJobs, connected };
+    const message: ProgressPush = { type: 'snapshot', jobs: latestJobs, status: host.currentStatus };
     for (const port of uiPorts) {
       try {
         port.postMessage(message);
       } catch {
-        // The popup went away between the check and the post.
         uiPorts.delete(port);
       }
     }
   }, UI_PUSH_MS);
 }
 
-/** ~4 repaints a second is smooth; the engine's full rate is not worth relaying. */
-const UI_PUSH_MS = 250;
-
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== PROGRESS_PORT) return;
   uiPorts.add(port);
-
+  // An open download UI is the second reason to keep the host connected:
+  // the user is looking at the list and expects it to be live.
+  host.hold('ui');
   void (async () => {
-    const engine = await ensureFeed();
-    // A watching popup is a reason to be connected even with nothing running:
-    // the user is looking at the list and expects it to be live.
-    engine?.hold('ui');
+    const hello = await host.request('list');
+    if (hello.ok) latestJobs = ((hello.data as { jobs?: JobProgress[] })?.jobs ?? latestJobs);
+    lastStates = snapshotStates(latestJobs);
     try {
-      port.postMessage({
-        type: 'snapshot',
-        jobs: latestJobs,
-        connected: engine?.isConnected ?? false,
-      } satisfies ProgressPush);
+      port.postMessage({ type: 'snapshot', jobs: latestJobs, status: host.currentStatus } satisfies ProgressPush);
     } catch {
       /* closed already */
     }
   })();
-
   port.onDisconnect.addListener(() => {
     uiPorts.delete(port);
-    // onDisconnect is the precise "the popup is gone" signal that repeated
-    // sendMessage calls could never give us.
-    if (uiPorts.size === 0) feed?.release('ui');
+    if (uiPorts.size === 0) host.release('ui');
   });
 });
 
-/**
- * Keeps the feed up across the gap between queuing a download and the engine
- * reporting it, which is when there is nothing yet for the 'jobs' hold to see.
- */
-function holdForEnqueue(): void {
-  void (async () => {
-    const engine = await ensureFeed();
-    engine?.hold('enqueue');
-    setTimeout(() => engine?.release('enqueue'), ENQUEUE_HOLD_MS);
-  })();
-}
-
-const ENQUEUE_HOLD_MS = 30_000;
-
 // ---------------------------------------------------------------------------
-// Popup RPC
+// UI requests
 // ---------------------------------------------------------------------------
 
 chrome.runtime.onMessage.addListener((message: UiMessage, _sender, sendResponse) => {
   void (async () => {
     switch (message.kind) {
       case 'list': {
-        // The popup asks for a thumbnail pass before rendering.
-        if (message.withThumbnails && message.tabId !== undefined) {
-          await attachThumbnails(message.tabId);
-        }
-
+        if (message.withThumbnails && message.tabId !== undefined) await scanAndMerge(message.tabId);
         const items = await getItems();
         const scoped = message.tabId ? items.filter((i) => i.tabId === message.tabId) : items;
-
-        // Offer the page itself when it is on a site yt-dlp can extract.
         const extras: MediaItem[] = [];
         if (message.tabId !== undefined) {
           const page = await pageItemFor(message.tabId);
@@ -911,14 +733,12 @@ chrome.runtime.onMessage.addListener((message: UiMessage, _sender, sendResponse)
         break;
 
       case 'clearAll': {
-        // Everything goes except the ids the popup says are still downloading:
-        // removing a row mid-transfer would orphan a job the user can no longer
-        // see, while the engine carries on writing the file.
+        // Items still downloading stay: hiding a row mid-transfer would leave
+        // a job running that the user can no longer see.
         const keep = new Set(message.keepIds);
-        const remaining = (await getItems()).filter((i) => {
-          if (keep.has(i.id)) return true;
-          return message.tabId !== undefined && i.tabId !== message.tabId;
-        });
+        const remaining = (await getItems()).filter(
+          (i) => keep.has(i.id) || (message.tabId !== undefined && i.tabId !== message.tabId),
+        );
         await setItems(remaining);
         await refreshBadge();
         sendResponse({ ok: true });
@@ -926,11 +746,8 @@ chrome.runtime.onMessage.addListener((message: UiMessage, _sender, sendResponse)
       }
 
       case 'forget': {
-        // Auto-cleanup and "Clear finished" both drop items from the store, so
-        // they do not reappear the next time the popup is opened.
         const drop = new Set(message.ids);
-        const remaining = (await getItems()).filter((i) => !drop.has(i.id));
-        await setItems(remaining);
+        await setItems((await getItems()).filter((i) => !drop.has(i.id)));
         await refreshBadge();
         sendResponse({ ok: true });
         break;
@@ -938,7 +755,11 @@ chrome.runtime.onMessage.addListener((message: UiMessage, _sender, sendResponse)
 
       case 'downloadUrl': {
         // A pasted YouTube link usually carries &list= from the address bar.
-        const cleaned = cleanPageUrl(message.url);
+        const cleaned = cleanPageUrl(message.url.trim());
+        if (isFeedPage(cleaned)) {
+          sendResponse({ ok: false, errorCode: ERROR_NEED_PERMALINK } satisfies HostReply);
+          break;
+        }
         sendResponse(
           await startDownload(cleaned, {
             pageUrl: message.pageUrl,
@@ -951,15 +772,21 @@ chrome.runtime.onMessage.addListener((message: UiMessage, _sender, sendResponse)
       case 'downloadPage': {
         const page = await pageItemFor(message.tabId);
         if (!page) {
-          sendResponse({ ok: false, type: 'download', error: 'this page is not a known video site' });
+          sendResponse({ ok: false, errorCode: ERROR_NEED_PERMALINK } satisfies HostReply);
+          break;
+        }
+        sendResponse(await startDownload(page.url, { pageUrl: page.url, kind: 'site', title: page.pageTitle }));
+        break;
+      }
+
+      case 'downloadFromPage': {
+        const target = pageDownloadTarget(message);
+        if (!target.url) {
+          sendResponse({ ok: false, errorCode: target.errorCode, error: t('errNeedPermalink') } satisfies HostReply);
           break;
         }
         sendResponse(
-          await startDownload(page.url, {
-            pageUrl: page.url,
-            kind: 'site',
-            title: page.pageTitle,
-          }),
+          await startDownload(target.url, { pageUrl: message.pageUrl, kind: target.kind, title: message.title }),
         );
         break;
       }
@@ -972,50 +799,38 @@ chrome.runtime.onMessage.addListener((message: UiMessage, _sender, sendResponse)
         break;
       }
 
-      case 'ping':
-        sendResponse(await sendToHost({ type: 'ping' }));
+      case 'hostStatus':
+        sendResponse(host.currentStatus);
         break;
 
-      case 'openDashboard':
-        sendResponse(await sendToHost({ type: 'open_dashboard' }));
+      case 'progress':
+        sendResponse({ jobs: latestJobs, status: host.currentStatus });
         break;
 
-      case 'engineInfo': {
-        // ping also starts the daemon if it is not running, and its reply
-        // carries the dashboard origin the popup turns into a ws:// URL.
-        const pong = await sendToHost({ type: 'ping' });
-        if (pong.dashboard) engineOrigin = pong.dashboard;
-        const info: EngineInfo = {
-          ok: pong.ok,
-          version: pong.version,
-          toolsReady: pong.toolsReady,
-          dashboard: pong.dashboard,
-          error: pong.error,
-        };
-        sendResponse(info);
+      case 'job':
+        sendResponse(await jobAction(message.action, message.jobId));
+        break;
+
+      case 'clearFinished':
+        sendResponse(await host.request('clear'));
+        break;
+
+      case 'roots': {
+        const type = `roots.${message.action}`;
+        const reply = await host.request(type, message.path ? { path: message.path } : {});
+        // Removing the folder downloads go to falls back to the default.
+        if (reply.ok && message.action === 'remove') {
+          const settings = await getSettings();
+          if (settings.savePath && settings.savePath === message.path) await saveSettings({ savePath: '' });
+        }
+        sendResponse(reply);
         break;
       }
 
-      case 'progress': {
-        // What a popup asks for the moment it opens, before its port has had a
-        // chance to deliver anything.
-        const engine = await ensureFeed();
-        engine?.hold('ui');
-        sendResponse({ jobs: latestJobs, connected: engine?.isConnected ?? false });
+      case 'openDownloadsPage':
+        await openDownloadsPage();
+        sendResponse({ ok: true });
         break;
-      }
-
-      case 'downloadFromPage': {
-        // The floating button on the page. Same path as the context menu, so it
-        // inherits the save path, the cookie allowlist and the default quality.
-        const response = await startDownload(message.url, {
-          pageUrl: message.pageUrl,
-          kind: message.streamType,
-          title: message.title,
-        });
-        sendResponse(response);
-        break;
-      }
 
       case 'getSettings':
         sendResponse(await getSettings());
@@ -1027,6 +842,12 @@ chrome.runtime.onMessage.addListener((message: UiMessage, _sender, sendResponse)
           await paintActionIcon(next.enabled);
           if (!next.enabled) await chrome.action.setBadgeText({ text: '' });
         }
+        if (message.settings.language !== undefined) {
+          i18nReady = initI18n(next.language);
+          await i18nReady;
+          installContextMenus((key) => t(key));
+          await paintActionIcon(next.enabled);
+        }
         sendResponse(next);
         break;
       }
@@ -1035,8 +856,7 @@ chrome.runtime.onMessage.addListener((message: UiMessage, _sender, sendResponse)
         sendResponse({ ok: false, error: 'unknown message' });
     }
   })();
-
-  // true = "I will call sendResponse asynchronously", which keeps the message
-  // channel open. Forgetting this is the classic MV3 popup bug.
+  // true = "I will call sendResponse asynchronously".
   return true;
 });
+

@@ -35,7 +35,14 @@ type message struct {
 	Path       string              `json:"path,omitempty"`
 	Cookies    []cookiefile.Cookie `json:"cookies,omitempty"`
 	ExtVersion string              `json:"extVersion,omitempty"`
+	// CleanupDays (hello): delete interrupted jobs, and their partial files,
+	// that have not been touched for this many days. 0 keeps them forever.
+	CleanupDays int `json:"cleanupDays,omitempty"`
 }
+
+// maxHistory is how many finished jobs the downloads list keeps across
+// sessions.
+const maxHistory = 200
 
 // reply answers exactly one message, echoing its id.
 type reply struct {
@@ -131,6 +138,10 @@ func (s *session) handle(raw []byte) (r reply) {
 func (s *session) dispatch(msg message) (any, error) {
 	switch msg.Type {
 	case "hello":
+		cleaned := 0
+		if msg.CleanupDays > 0 {
+			cleaned = s.cleanupInterrupted(time.Duration(msg.CleanupDays) * 24 * time.Hour)
+		}
 		tools := s.cfg.Tools()
 		return map[string]any{
 			"hostVersion": config.Version,
@@ -140,6 +151,8 @@ func (s *session) dispatch(msg message) (any, error) {
 			"roots":       s.roots.List(),
 			"defaultRoot": s.roots.Default(),
 			"unfinished":  s.journal.Unfinished(),
+			"cleaned":     cleaned,
+			"jobs":        s.mgr.Snapshot(),
 		}, nil
 
 	case "list":
@@ -168,11 +181,7 @@ func (s *session) dispatch(msg message) (any, error) {
 		return nil, nil
 
 	case "retry":
-		job, err := s.mgr.Retry(msg.JobID)
-		if err != nil {
-			return nil, err
-		}
-		return map[string]any{"jobId": job.ID}, nil
+		return s.retry(msg)
 
 	case "clear":
 		return map[string]any{"removed": s.mgr.ClearFinished()}, nil
@@ -241,21 +250,76 @@ func (s *session) resume(msg message) (any, error) {
 	return map[string]any{"jobId": job.ID}, nil
 }
 
-// discard abandons an unfinished job and deletes the chunked engine's parts.
+// retry starts a finished job again as a new one. Like a new download, it
+// gets fresh cookies from the extension and its folder is checked again. The
+// old entry is dropped so the list shows the attempt once.
+func (s *session) retry(msg message) (any, error) {
+	old, ok := s.mgr.Get(msg.JobID)
+	if !ok {
+		return nil, errors.New("no such job")
+	}
+	if st := old.State(); !st.Terminal() {
+		return nil, fmt.Errorf("job is %s; only finished jobs can be retried", st)
+	}
+	req := old.Request()
+	dir, err := s.roots.Resolve(req.SavePath)
+	if err != nil {
+		return nil, err
+	}
+	req.SavePath = dir
+	req.Cookies = msg.Cookies
+	job, err := s.mgr.Enqueue(req)
+	if err != nil {
+		return nil, err
+	}
+	_ = s.mgr.Remove(msg.JobID)
+	return map[string]any{"jobId": job.ID}, nil
+}
+
+// discard abandons an unfinished job and deletes its partial files: the
+// chunked engine's parts and yt-dlp's .part/.ytdl files and intermediates.
 func (s *session) discard(id string) error {
 	rec, ok := s.unfinished(id)
 	if !ok {
 		return errors.New("no unfinished job with that id")
 	}
-	if _, active := s.mgr.Get(id); active {
+	if job, active := s.mgr.Get(id); active && job.State() != downloader.StateInterrupted {
 		return errors.New("job is running; cancel it instead")
 	}
-	parts, _ := filepath.Glob(filepath.Join(rec.Dir, ".qd-parts", rec.ID+".part*"))
-	for _, p := range parts {
-		_ = os.Remove(p)
+	for _, p := range downloader.PartialFiles(rec) {
+		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+			log.Printf("discard %s: %v", id, err)
+		}
+	}
+	if _, active := s.mgr.Get(id); active {
+		return s.mgr.Remove(id)
 	}
 	s.journal.Forget(id)
 	return nil
+}
+
+// cleanupInterrupted discards interrupted jobs untouched for longer than age.
+func (s *session) cleanupInterrupted(age time.Duration) int {
+	cutoff := time.Now().Add(-age).UnixMilli()
+	n := 0
+	for _, rec := range s.journal.Unfinished() {
+		stamp := rec.UpdatedAt
+		if stamp == 0 {
+			stamp = rec.CreatedAt
+		}
+		if stamp >= cutoff {
+			continue
+		}
+		if job, ok := s.mgr.Get(rec.ID); ok && job.State() != downloader.StateInterrupted {
+			continue
+		}
+		if err := s.discard(rec.ID); err == nil {
+			n++
+			log.Printf("removed interrupted job %s and its partial files (idle since %s)",
+				rec.ID, time.UnixMilli(stamp).Format(time.RFC3339))
+		}
+	}
+	return n
 }
 
 func (s *session) unfinished(id string) (downloader.JobRecord, bool) {

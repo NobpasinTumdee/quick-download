@@ -1,0 +1,410 @@
+{
+  "appName": {
+    "message": "Quick Download"
+  },
+  "appDescription": {
+    "message": "ตรวจจับวิดีโอ เสียง และรูปภาพบนหน้าเว็บ แล้วดาวน์โหลดด้วยเอนจิน Quick Download บนเครื่องของคุณ"
+  },
+  "actionTitleOff": {
+    "message": "Quick Download (ปิดอยู่)"
+  },
+  "menuLink": {
+    "message": "ดาวน์โหลดลิงก์"
+  },
+  "menuMedia": {
+    "message": "ดาวน์โหลดวิดีโอ / เสียงนี้"
+  },
+  "menuImage": {
+    "message": "ดาวน์โหลดรูปภาพ"
+  },
+  "menuPage": {
+    "message": "ดาวน์โหลดหน้านี้ / โพสต์นี้"
+  },
+  "menuDownloads": {
+    "message": "เปิดหน้ารายการดาวน์โหลด"
+  },
+  "notifyQueued": {
+    "message": "เพิ่มเข้าคิวดาวน์โหลดแล้ว"
+  },
+  "notifyCannotStart": {
+    "message": "เริ่มดาวน์โหลดไม่ได้"
+  },
+  "notifyComplete": {
+    "message": "ดาวน์โหลดเสร็จแล้ว"
+  },
+  "notifyFailed": {
+    "message": "ดาวน์โหลดไม่สำเร็จ"
+  },
+  "errHostMissing": {
+    "message": "ไม่พบเอนจิน Quick Download หรือยังไม่ได้ลงทะเบียน ให้รัน host\\register-v2.ps1 แล้วลองอีกครั้ง"
+  },
+  "errHostBusy": {
+    "message": "Quick Download กำลังถูกใช้งานโดยเบราว์เซอร์หรือโปรไฟล์อื่น หรือกำลังปิดอยู่ ลองใหม่อีกครั้งในไม่กี่วินาที"
+  },
+  "errLinkExpired": {
+    "message": "ลิงก์หมดอายุแล้ว – เปิดหน้าเว็บอีกครั้งแล้วดาวน์โหลดใหม่"
+  },
+  "errNeedPermalink": {
+    "message": "หน้านี้เป็นฟีด ไม่ใช่โพสต์เดียว ให้เปิดตัวโพสต์ (หรือคลิกขวาที่วิดีโอของโพสต์) แล้วลองอีกครั้ง"
+  },
+  "fabTitle": {
+    "message": "ดาวน์โหลดด้วย Quick Download"
+  },
+  "fabAria": {
+    "message": "ดาวน์โหลดวิดีโอนี้"
+  },
+  "engineOffline": {
+    "message": "เอนจินออฟไลน์"
+  },
+  "engineIdle": {
+    "message": "เอนจินว่าง"
+  },
+  "engineUnavailable": {
+    "message": "ใช้งานเอนจินไม่ได้"
+  },
+  "engineVersion": {
+    "message": "เอนจิน $1"
+  },
+  "masterToggleTitle": {
+    "message": "ตรวจจับสื่อบนหน้าเว็บ"
+  },
+  "themeTitle": {
+    "message": "สลับธีม"
+  },
+  "openSidePanel": {
+    "message": "เปิดในแผงด้านข้าง"
+  },
+  "openDownloadsPage": {
+    "message": "เปิดหน้ารายการดาวน์โหลด"
+  },
+  "viewDetected": {
+    "message": "ที่ตรวจพบ"
+  },
+  "viewDownloads": {
+    "message": "ดาวน์โหลด"
+  },
+  "viewSettings": {
+    "message": "การตั้งค่า"
+  },
+  "hostProblemTitle": {
+    "message": "ใช้งานเอนจินดาวน์โหลดไม่ได้"
+  },
+  "toolsMissingTitle": {
+    "message": "เอนจินดาวน์โหลดยังไม่ครบ"
+  },
+  "toolsMissingText": {
+    "message": "ต้องมี yt-dlp / ffmpeg สำหรับ HLS, DASH และหน้าเว็บไซต์ ไฟล์ลิงก์ตรงยังดาวน์โหลดได้ตามปกติ"
+  },
+  "pausedText": {
+    "message": "ปิดการตรวจจับอยู่ ดาวน์โหลดที่กำลังทำงานยังคงดำเนินต่อ"
+  },
+  "pasteUrl": {
+    "message": "วางลิงก์วิดีโอ รูปภาพ หรือหน้าเว็บ"
+  },
+  "get": {
+    "message": "ดาวน์โหลด"
+  },
+  "manualQueued": {
+    "message": "เพิ่มเข้าคิวแล้ว ดูได้ที่แท็บดาวน์โหลด"
+  },
+  "scopeTab": {
+    "message": "แท็บนี้"
+  },
+  "scopeAll": {
+    "message": "ทั้งหมด"
+  },
+  "rescanTitle": {
+    "message": "สแกนหน้าเว็บอีกครั้ง"
+  },
+  "clearFinished": {
+    "message": "ล้างรายการที่เสร็จ"
+  },
+  "clearFinishedDetectedTitle": {
+    "message": "ลบรายการที่ดาวน์โหลดเสร็จแล้ว"
+  },
+  "clearFinishedJobsTitle": {
+    "message": "ลบดาวน์โหลดที่เสร็จ ล้มเหลว หรือยกเลิกออกจากรายการ (ไฟล์ยังอยู่ในเครื่อง)"
+  },
+  "clearAll": {
+    "message": "ล้างทั้งหมด"
+  },
+  "clearAllTitle": {
+    "message": "ล้างรายการ (ดาวน์โหลดที่กำลังทำงานยังอยู่)"
+  },
+  "emptyTitle": {
+    "message": "ยังไม่พบสื่อ"
+  },
+  "emptyText": {
+    "message": "เล่นวิดีโอหรือเปิดรูปภาพ แล้วเปิดแผงนี้อีกครั้ง"
+  },
+  "statActive": {
+    "message": "กำลังทำงาน"
+  },
+  "statDone": {
+    "message": "เสร็จแล้ว"
+  },
+  "statSpeed": {
+    "message": "ความเร็ว"
+  },
+  "statConnections": {
+    "message": "การเชื่อมต่อ"
+  },
+  "jobsEmptyTitle": {
+    "message": "ยังไม่มีดาวน์โหลด"
+  },
+  "jobsEmptyText": {
+    "message": "ดาวน์โหลดที่คุณเริ่มจะแสดงที่นี่ พร้อมความคืบหน้า"
+  },
+  "settingsGeneral": {
+    "message": "ทั่วไป"
+  },
+  "settingLanguage": {
+    "message": "ภาษา"
+  },
+  "languageAuto": {
+    "message": "ตามภาษาเบราว์เซอร์"
+  },
+  "settingNotify": {
+    "message": "แจ้งเตือนเมื่อดาวน์โหลดเสร็จ"
+  },
+  "settingsFolders": {
+    "message": "โฟลเดอร์ดาวน์โหลด"
+  },
+  "foldersHelp": {
+    "message": "Quick Download จะบันทึกไฟล์เฉพาะในโฟลเดอร์ที่อยู่ในรายการนี้"
+  },
+  "settingSaveTo": {
+    "message": "บันทึกไปที่"
+  },
+  "addFolderPlaceholder": {
+    "message": "D:\\Videos"
+  },
+  "addFolder": {
+    "message": "เพิ่มโฟลเดอร์"
+  },
+  "removeFolder": {
+    "message": "นำออก"
+  },
+  "folderAdded": {
+    "message": "เพิ่มโฟลเดอร์แล้ว"
+  },
+  "folderRemoved": {
+    "message": "นำโฟลเดอร์ออกแล้ว"
+  },
+  "defaultFolder": {
+    "message": "ค่าเริ่มต้น ($1)"
+  },
+  "savingTo": {
+    "message": "บันทึกไปที่ $1"
+  },
+  "settingCleanupDays": {
+    "message": "ลบดาวน์โหลดที่ไม่เสร็จหลังจาก"
+  },
+  "unitDays": {
+    "message": "วัน"
+  },
+  "cleanupHelp": {
+    "message": "ดาวน์โหลดที่ถูกขัดจังหวะและไฟล์ที่ค้างอยู่จะถูกลบเมื่อครบจำนวนวันนี้ ใส่ 0 เพื่อเก็บไว้จนกว่าคุณจะลบเอง"
+  },
+  "settingsDetection": {
+    "message": "การตรวจจับ"
+  },
+  "settingStreams": {
+    "message": "ตรวจจับสตรีม HLS / DASH"
+  },
+  "settingImages": {
+    "message": "ตรวจจับรูปภาพ"
+  },
+  "settingMinImage": {
+    "message": "ข้ามรูปภาพที่เล็กกว่า"
+  },
+  "anySize": {
+    "message": "ทุกขนาด"
+  },
+  "settingMinSize": {
+    "message": "ข้ามวิดีโอและเสียงที่เล็กกว่า"
+  },
+  "settingSmart": {
+    "message": "ตัวกรองโดเมนอัจฉริยะ (โฆษณา ตัวติดตาม CDN ที่ลิงก์หมดอายุ)"
+  },
+  "settingThumbs": {
+    "message": "สแกนหน้าเว็บหารูปภาพและภาพตัวอย่าง"
+  },
+  "settingIntercept": {
+    "message": "รับช่วงการดาวน์โหลดของเบราว์เซอร์"
+  },
+  "settingAutoclean": {
+    "message": "ลบรายการที่เสร็จออกจากแท็บที่ตรวจพบหลัง 5 วินาที"
+  },
+  "settingsVideo": {
+    "message": "วิดีโอ"
+  },
+  "settingQuality": {
+    "message": "คุณภาพเริ่มต้น"
+  },
+  "settingFab": {
+    "message": "ปุ่มลอยบนวิดีโอ (ชี้เมาส์เพื่อดาวน์โหลด)"
+  },
+  "settingFabCorner": {
+    "message": "มุมของปุ่ม"
+  },
+  "cornerTopRight": {
+    "message": "ขวาบน"
+  },
+  "cornerTopLeft": {
+    "message": "ซ้ายบน"
+  },
+  "cornerBottomRight": {
+    "message": "ขวาล่าง"
+  },
+  "cornerBottomLeft": {
+    "message": "ซ้ายล่าง"
+  },
+  "settingFabMargin": {
+    "message": "ระยะห่างของปุ่ม"
+  },
+  "settingsPrivacy": {
+    "message": "ความเป็นส่วนตัว"
+  },
+  "settingCookies": {
+    "message": "ส่งคุกกี้ให้เฉพาะโดเมนเหล่านี้"
+  },
+  "cookiesOnlyTo": {
+    "message": "ส่งคุกกี้เฉพาะสำหรับ: $1"
+  },
+  "cookiesNone": {
+    "message": "จะไม่ส่งคุกกี้เลย"
+  },
+  "aboutText": {
+    "message": "ส่วนขยาย $1 · เอนจิน $2"
+  },
+  "qualityTitle": {
+    "message": "คุณภาพ"
+  },
+  "qualityBest": {
+    "message": "ดีที่สุด"
+  },
+  "quality1080": {
+    "message": "1080p"
+  },
+  "quality720": {
+    "message": "720p"
+  },
+  "qualityAudio": {
+    "message": "เฉพาะเสียง"
+  },
+  "download": {
+    "message": "ดาวน์โหลด"
+  },
+  "btnQueued": {
+    "message": "อยู่ในคิว"
+  },
+  "btnFailed": {
+    "message": "ไม่สำเร็จ"
+  },
+  "btnDownloading": {
+    "message": "กำลังดาวน์โหลด"
+  },
+  "btnDone": {
+    "message": "เสร็จแล้ว"
+  },
+  "badgePage": {
+    "message": "หน้า"
+  },
+  "labelHls": {
+    "message": "สตรีม HLS"
+  },
+  "labelDash": {
+    "message": "สตรีม DASH"
+  },
+  "labelPage": {
+    "message": "หน้าเว็บ (yt-dlp)"
+  },
+  "labelThisPage": {
+    "message": "หน้านี้ (yt-dlp)"
+  },
+  "labelYouTube": {
+    "message": "วิดีโอ YouTube"
+  },
+  "labelOnPage": {
+    "message": "อยู่บนหน้าเว็บ"
+  },
+  "kind_video": {
+    "message": "วิดีโอ"
+  },
+  "kind_audio": {
+    "message": "เสียง"
+  },
+  "kind_image": {
+    "message": "รูปภาพ"
+  },
+  "kind_stream": {
+    "message": "สตรีม"
+  },
+  "kind_other": {
+    "message": "ไฟล์"
+  },
+  "state_queued": {
+    "message": "อยู่ในคิว"
+  },
+  "state_probing": {
+    "message": "กำลังตรวจสอบ"
+  },
+  "state_downloading": {
+    "message": "กำลังดาวน์โหลด"
+  },
+  "state_merging": {
+    "message": "กำลังรวมไฟล์"
+  },
+  "state_completed": {
+    "message": "เสร็จแล้ว"
+  },
+  "state_failed": {
+    "message": "ไม่สำเร็จ"
+  },
+  "state_canceled": {
+    "message": "ยกเลิกแล้ว"
+  },
+  "state_interrupted": {
+    "message": "ถูกขัดจังหวะ"
+  },
+  "eta": {
+    "message": "เหลือ $1"
+  },
+  "resolving": {
+    "message": "กำลังค้นหา…"
+  },
+  "chunkTitle": {
+    "message": "ส่วนที่ $1: $2 จาก $3"
+  },
+  "resumeContinue": {
+    "message": "ดาวน์โหลดต่อจาก $1 ที่ได้มาแล้ว"
+  },
+  "resumeRestart": {
+    "message": "ไฟล์นี้ดาวน์โหลดต่อจากจุดเดิมไม่ได้ การดาวน์โหลดต่อจะเริ่มใหม่ตั้งแต่ต้น"
+  },
+  "resumeTry": {
+    "message": "yt-dlp จะดาวน์โหลดต่อจากไฟล์ที่ค้างไว้ หากเว็บไซต์ส่งรูปแบบเดิมมาอีกครั้ง ไม่เช่นนั้นจะเริ่มใหม่"
+  },
+  "actionResume": {
+    "message": "ดาวน์โหลดต่อ"
+  },
+  "actionReveal": {
+    "message": "แสดงในโฟลเดอร์"
+  },
+  "actionRetry": {
+    "message": "ลองอีกครั้ง"
+  },
+  "actionOpenPage": {
+    "message": "เปิดหน้าเว็บ"
+  },
+  "actionCancel": {
+    "message": "ยกเลิก"
+  },
+  "actionDelete": {
+    "message": "ลบ"
+  },
+  "actionDeleteConfirm": {
+    "message": "ลบไฟล์ที่ค้างอยู่?"
+  }
+}

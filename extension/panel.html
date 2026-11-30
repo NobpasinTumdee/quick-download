@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="stylesheet" href="panel.css" />
+  <title>Quick Download</title>
+</head>
+
+<body>
+  <header>
+    <div class="brand">
+      <span class="logo" aria-hidden="true">↓</span>
+      <div class="brand-copy">
+        <strong data-i18n="appName">Quick Download</strong>
+        <span id="engine" class="engine offline" data-i18n="engineOffline">engine offline</span>
+      </div>
+    </div>
+    <div class="header-actions">
+      <label class="switch" data-i18n-title="masterToggleTitle">
+        <input type="checkbox" id="master-toggle" checked data-i18n-aria="masterToggleTitle" />
+        <span class="switch-track" aria-hidden="true"></span>
+      </label>
+      <button id="theme-btn" class="btn ghost tiny icon-btn" data-i18n-title="themeTitle" data-i18n-aria="themeTitle">🌙</button>
+      <button id="panel-btn" class="btn ghost tiny icon-btn" data-i18n-title="openSidePanel" data-i18n-aria="openSidePanel">⇥</button>
+      <button id="page-btn" class="btn ghost tiny icon-btn" data-i18n-title="openDownloadsPage" data-i18n-aria="openDownloadsPage">↗</button>
+    </div>
+  </header>
+
+  <nav class="views" role="tablist">
+    <button class="view-tab active" data-view="detected" role="tab" aria-selected="true" data-i18n="viewDetected">Detected</button>
+    <button class="view-tab" data-view="downloads" role="tab" aria-selected="false">
+      <span data-i18n="viewDownloads">Downloads</span>
+      <span id="downloads-count" class="count" hidden></span>
+    </button>
+    <button class="view-tab" data-view="settings" role="tab" aria-selected="false" data-i18n="viewSettings">Settings</button>
+  </nav>
+
+  <div id="host-problem" class="warning" hidden>
+    <span class="warning-icon" aria-hidden="true">!</span>
+    <div>
+      <strong data-i18n="hostProblemTitle">The download engine is not available</strong>
+      <span id="host-problem-text"></span>
+    </div>
+  </div>
+
+  <div id="tools-warning" class="warning" hidden>
+    <span class="warning-icon" aria-hidden="true">!</span>
+    <div>
+      <strong data-i18n="toolsMissingTitle">Download engine is incomplete</strong>
+      <span data-i18n="toolsMissingText">yt-dlp / ffmpeg are required for HLS, DASH and site pages. Direct files still work.</span>
+    </div>
+  </div>
+
+  <!-- ============================== Detected ============================== -->
+  <section id="view-detected" class="view">
+    <div id="paused" class="paused" hidden>
+      <span aria-hidden="true">⏸</span>
+      <span data-i18n="pausedText">Sniffing is off. Existing downloads keep running.</span>
+    </div>
+
+    <form id="manual">
+      <div class="url-field">
+        <span class="url-icon" aria-hidden="true">⌁</span>
+        <input id="manual-url" type="url" data-i18n-placeholder="pasteUrl" autocomplete="off" required />
+      </div>
+      <button class="btn primary" type="submit" data-i18n="get">Get</button>
+    </form>
+    <p id="manual-status" class="inline-status" hidden></p>
+
+    <div class="toolbar">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-scope="tab" role="tab" aria-selected="true" data-i18n="scopeTab">This tab</button>
+        <button class="tab" data-scope="all" role="tab" aria-selected="false" data-i18n="scopeAll">Everything</button>
+      </div>
+      <div class="toolbar-actions">
+        <button id="refresh" class="btn ghost tiny icon-btn" data-i18n-title="rescanTitle" data-i18n-aria="rescanTitle">↻</button>
+        <button id="clear-done" class="btn ghost tiny" data-i18n="clearFinished" data-i18n-title="clearFinishedDetectedTitle">Clear finished</button>
+        <button id="clear" class="btn ghost tiny" data-i18n="clearAll" data-i18n-title="clearAllTitle">Clear all</button>
+      </div>
+    </div>
+
+    <ul id="list"></ul>
+
+    <p id="empty" class="empty">
+      <span class="empty-icon" aria-hidden="true">↓</span>
+      <strong data-i18n="emptyTitle">Nothing detected yet</strong>
+      <span data-i18n="emptyText">Play a video or open an image, then reopen this panel.</span>
+    </p>
+  </section>
+
+  <!-- ============================== Downloads ============================= -->
+  <section id="view-downloads" class="view" hidden>
+    <div class="stats">
+      <div class="stat"><span class="stat-value" id="stat-active">0</span><span class="stat-label" data-i18n="statActive">Active</span></div>
+      <div class="stat"><span class="stat-value" id="stat-done">0</span><span class="stat-label" data-i18n="statDone">Completed</span></div>
+      <div class="stat"><span class="stat-value" id="stat-speed">0 B/s</span><span class="stat-label" data-i18n="statSpeed">Speed</span></div>
+      <div class="stat"><span class="stat-value" id="stat-conns">0</span><span class="stat-label" data-i18n="statConnections">Connections</span></div>
+    </div>
+
+    <div class="toolbar">
+      <span class="toolbar-note" id="folder-note"></span>
+      <div class="toolbar-actions">
+        <button id="clear-finished-jobs" class="btn ghost tiny" data-i18n="clearFinished" data-i18n-title="clearFinishedJobsTitle">Clear finished</button>
+      </div>
+    </div>
+
+    <div id="jobs"></div>
+
+    <p id="jobs-empty" class="empty">
+      <span class="empty-icon" aria-hidden="true">↓</span>
+      <strong data-i18n="jobsEmptyTitle">No downloads yet</strong>
+      <span data-i18n="jobsEmptyText">Downloads you start appear here, with their progress.</span>
+    </p>
+  </section>
+
+  <!-- ============================== Settings ============================== -->
+  <section id="view-settings" class="view" hidden>
+    <div class="settings-list">
+      <h3 class="settings-heading" data-i18n="settingsGeneral">General</h3>
+      <label class="row select-row">
+        <span data-i18n="settingLanguage">Language</span>
+        <select id="set-language">
+          <option value="auto" data-i18n="languageAuto">Browser language</option>
+          <option value="en">English</option>
+          <option value="th">ไทย</option>
+        </select>
+      </label>
+      <label class="row">
+        <input type="checkbox" id="set-notify" />
+        <span data-i18n="settingNotify">Notify when a download finishes</span>
+      </label>
+
+      <h3 class="settings-heading" data-i18n="settingsFolders">Download folders</h3>
+      <p class="settings-help" data-i18n="foldersHelp">Quick Download only saves into folders on this list.</p>
+      <label class="row select-row">
+        <span data-i18n="settingSaveTo">Save to</span>
+        <select id="set-savepath"></select>
+      </label>
+      <ul id="roots" class="roots"></ul>
+      <form id="add-root" class="add-root">
+        <input type="text" id="root-input" spellcheck="false" autocomplete="off" data-i18n-placeholder="addFolderPlaceholder" />
+        <button class="btn tiny" type="submit" data-i18n="addFolder">Add folder</button>
+      </form>
+      <span class="path-status" id="root-status"></span>
+
+      <label class="row select-row">
+        <span data-i18n="settingCleanupDays">Delete unfinished downloads after</span>
+        <span class="number-field">
+          <input type="number" id="set-cleanup-days" min="0" max="365" step="1" />
+          <span class="unit" data-i18n="unitDays">days</span>
+        </span>
+      </label>
+      <p class="settings-help" data-i18n="cleanupHelp">Interrupted downloads and their partial files are removed after this many days. 0 keeps them until you delete them.</p>
+
+      <h3 class="settings-heading" data-i18n="settingsDetection">Detection</h3>
+      <label class="row">
+        <input type="checkbox" id="set-streams" />
+        <span data-i18n="settingStreams">Sniff HLS / DASH streams</span>
+      </label>
+      <label class="row">
+        <input type="checkbox" id="set-images" />
+        <span data-i18n="settingImages">Detect images</span>
+      </label>
+      <label class="row select-row">
+        <span data-i18n="settingMinImage">Ignore images under</span>
+        <select id="set-minimage">
+          <option value="0" data-i18n="anySize">Any size</option>
+          <option value="10240">10 KB</option>
+          <option value="30720">30 KB</option>
+          <option value="51200">50 KB</option>
+          <option value="102400">100 KB</option>
+        </select>
+      </label>
+      <label class="row select-row">
+        <span data-i18n="settingMinSize">Ignore videos and audio under</span>
+        <span class="number-field">
+          <input type="number" id="set-minsize" min="0" max="1048576" step="50" />
+          <span class="unit">KB</span>
+        </span>
+      </label>
+      <label class="row">
+        <input type="checkbox" id="set-smart" />
+        <span data-i18n="settingSmart">Smart domain filter (ads, trackers, expiring CDNs)</span>
+      </label>
+      <label class="row">
+        <input type="checkbox" id="set-thumbs" />
+        <span data-i18n="settingThumbs">Scan the page for images and thumbnails</span>
+      </label>
+      <label class="row">
+        <input type="checkbox" id="set-intercept" />
+        <span data-i18n="settingIntercept">Take over the browser's own downloads</span>
+      </label>
+      <label class="row">
+        <input type="checkbox" id="set-autoclean" />
+        <span data-i18n="settingAutoclean">Remove finished items from Detected after 5s</span>
+      </label>
+
+      <h3 class="settings-heading" data-i18n="settingsVideo">Video</h3>
+      <label class="row select-row">
+        <span data-i18n="settingQuality">Default quality</span>
+        <select id="set-quality"></select>
+      </label>
+      <label class="row">
+        <input type="checkbox" id="set-fab" />
+        <span data-i18n="settingFab">Floating button on videos (hover to download)</span>
+      </label>
+      <label class="row select-row">
+        <span data-i18n="settingFabCorner">Button corner</span>
+        <select id="set-fab-position">
+          <option value="top-right" data-i18n="cornerTopRight">Top right</option>
+          <option value="top-left" data-i18n="cornerTopLeft">Top left</option>
+          <option value="bottom-right" data-i18n="cornerBottomRight">Bottom right</option>
+          <option value="bottom-left" data-i18n="cornerBottomLeft">Bottom left</option>
+        </select>
+      </label>
+      <label class="row select-row">
+        <span data-i18n="settingFabMargin">Button margin</span>
+        <span class="number-field">
+          <input type="number" id="set-fab-margin" min="0" max="200" step="2" />
+          <span class="unit">px</span>
+        </span>
+      </label>
+
+      <h3 class="settings-heading" data-i18n="settingsPrivacy">Privacy</h3>
+      <label class="row path-row">
+        <span data-i18n="settingCookies">Send cookies to these domains only</span>
+        <textarea id="set-cookies" rows="2" spellcheck="false" autocomplete="off"
+          placeholder="instagram.com&#10;facebook.com"></textarea>
+        <span class="path-status" id="cookie-status"></span>
+      </label>
+
+      <p class="settings-footer" id="about"></p>
+    </div>
+  </section>
+
+  <template id="item-tpl">
+    <li>
+      <div class="thumb">
+        <img data-thumb alt="" loading="lazy" />
+        <span class="fallback" data-fallback></span>
+        <span class="badge" data-badge hidden></span>
+        <span class="duration" data-duration hidden></span>
+      </div>
+      <div class="info">
+        <p class="name" data-name></p>
+        <p class="sub" data-sub></p>
+        <div class="progress" data-progress hidden>
+          <div class="progress-track"><i class="progress-fill" data-fill></i></div>
+          <div class="progress-meta">
+            <span class="pstate" data-pstate></span>
+            <span data-ppercent></span>
+            <span data-pspeed></span>
+            <span data-peta></span>
+          </div>
+        </div>
+      </div>
+      <div class="item-actions">
+        <select class="quality" data-quality data-i18n-title="qualityTitle" hidden></select>
+        <button class="btn primary tiny" data-download data-i18n="download">Download</button>
+      </div>
+    </li>
+  </template>
+
+  <template id="job-tpl">
+    <article class="job">
+      <div class="job-head">
+        <span class="job-icon" data-icon aria-hidden="true"></span>
+        <div class="job-title">
+          <p class="name" data-name></p>
+          <p class="sub" data-url></p>
+        </div>
+        <span class="job-state" data-state></span>
+      </div>
+      <div class="progress-track"><i class="progress-fill" data-fill></i></div>
+      <div class="chunks" data-chunks></div>
+      <div class="job-meta">
+        <span data-size></span>
+        <span data-speed></span>
+        <span data-eta></span>
+        <span data-phase></span>
+      </div>
+      <p class="job-note" data-note hidden></p>
+      <p class="job-error" data-error hidden></p>
+      <div class="job-actions">
+        <button class="btn tiny" data-action="resume" data-i18n="actionResume" hidden>Resume</button>
+        <button class="btn tiny" data-action="reveal" data-i18n="actionReveal" hidden>Show in folder</button>
+        <button class="btn tiny" data-action="retry" data-i18n="actionRetry" hidden>Retry</button>
+        <button class="btn tiny" data-action="openPage" data-i18n="actionOpenPage" hidden>Open page</button>
+        <button class="btn tiny danger" data-action="cancel" data-i18n="actionCancel" hidden>Cancel</button>
+        <button class="btn tiny danger" data-action="discard" data-i18n="actionDelete" hidden>Delete</button>
+      </div>
+    </article>
+  </template>
+
+  <script src="dist/panel.js" type="module"></script>
+</body>
+
+</html>

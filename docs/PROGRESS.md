@@ -36,8 +36,8 @@ where each phase stands. Work happens on the `v2` branch.
 | Phase | Status |
 |---|---|
 | 0 — Safety & hygiene | Done, approved |
-| 1 — Host core | Done, awaiting approval |
-| 2 — Extension core | Not started |
+| 1 — Host core | Done, approved |
+| 2 — Extension core | Done, awaiting approval |
 | 3 — Installer & tools | Not started |
 | 4 — Updates | Not started (verification gate first) |
 | 5 — Site adapters | Not started (live-traffic verification gate first) |
@@ -180,6 +180,269 @@ Phase 1 test steps). The NM code path is shared Chromium code.
 old paths: no journal, no cookie file unless structured cookies are sent. All v1 tests
 pass.
 
-**Noticed, not fixed (v1 behaviour, Phase 2):** a download of an HTML page with no
-filename gets the name `_.ehtml`. Windows' MIME table lists `.ehtml` first for
-`text/html`.
+**Noticed in Phase 1, fixed in Phase 2:** a download of an HTML page with no
+filename got the name `_.ehtml`, because Windows' MIME table lists `.ehtml` first for
+`text/html`. See Phase 2.
+
+## Phase 2 — Extension core
+
+### Changes
+
+**Extension (v2.0.0)**
+- **Fixed key.** `manifest.json` carries the public key, so the extension ID is always
+  `kkdneijeaicbncecdhfjolkodalniecl`. That is the only origin in the host manifest's
+  `allowed_origins`, and the one `qd-host` is built to expect. The private key is
+  **not** in the repo (`*.pem` is ignored). It is only needed to pack a `.crx`; keep
+  your copy safe.
+- **One Native Messaging port** (`src/hostClient.ts`) replaces both
+  `sendNativeMessage` and the `ws://127.0.0.1:9090` socket. The port is held open
+  only while there is a reason:
+  - `jobs`: the host reports a job queued or running;
+  - `ui`: a popup, side panel or downloads page is open;
+  - `enqueue`: briefly after queuing, until the host reports the job;
+  - `rpc:N`: while one request is in flight.
+
+  When the last reason goes, the port lingers 20 s (so bursts reuse it) and then
+  disconnects. The host exits soon after, and the worker can sleep.
+
+  If the host drops while jobs are held, the client reconnects with backoff
+  (1 s → 15 s). It gives up after 4 failures in a row, until the next request.
+
+  A missing host becomes `host_missing`, and a host locked by another browser or
+  profile becomes `host_busy`. Both are shown as instructions, never as raw Chrome
+  errors. Every request gets an answer, with a 30 s timeout.
+- **One page, three surfaces** (`panel.html` / `src/panel.ts`, replacing `popup.*` and
+  the `:9090` dashboard):
+  - the toolbar popup;
+  - the side panel (`?panel=1`);
+  - a full downloads page in a tab (`?view=downloads&page=1`), opened from the ↗
+    button or the toolbar icon's right-click menu.
+
+  Each surface has three views:
+  - **Detected**: the sniffer's finds plus the page's own media, paste-a-URL,
+    per-item quality, inline progress.
+  - **Downloads**: a stats row (active, done, speed, connections) and job cards with
+    progress, per-chunk bars, size, speed, ETA and phase. Buttons follow the state
+    (`src/jobView.ts`):
+
+    | State | Buttons |
+    |---|---|
+    | queued / probing / downloading / merging | Cancel |
+    | completed | Show in folder |
+    | interrupted | Resume, Delete (asks twice; deletes the partial files) |
+    | failed | Retry; for an expired link, **Open page** instead |
+    | canceled | Retry |
+
+    Interrupted jobs sort first, and a note under each one says what Resume will do
+    (see below). The Downloads tab shows a count, which turns amber while something
+    is interrupted.
+  - **Settings**: language; approved folders (list, add, remove, and pick the save
+    folder; the host enforces the list); auto-delete of unfinished downloads (in
+    days, default 7, 0 = never); and the v1 settings.
+- **English and Thai** (`_locales/en|th/messages.json`, 136 keys each, `src/i18n.ts`).
+  - "Browser language" follows `chrome.i18n`.
+  - An explicit choice in Settings loads that catalogue directly, because
+    `chrome.i18n` cannot switch language at run time.
+  - The context menu, notifications and badge title are translated too.
+  - The floating button and the manifest always follow the browser language, because
+    content scripts and the manifest cannot use the manual switch.
+  - Changing the language re-creates the context menu and repaints every open surface.
+- **Expired links.** A job that fails with 401/403/410 on a signed CDN URL gets
+  `errorCode: "link_expired"` from the host. The UI and the notification then say
+  "Link expired – reopen the page and download again" (Thai:
+  "ลิงก์หมดอายุแล้ว – เปิดหน้าเว็บอีกครั้งแล้วดาวน์โหลดใหม่").
+  - A signed URL is one with any of these in its query: `oe`, `oh`, `expires`,
+    `x-amz-*`, `x-goog-*`, `se`, `sig`, `signature`, `token`, `policy`,
+    `key-pair-id`, `hdnts`, `hdnea`. fbcdn and cdninstagram use `oe` and `oh`.
+  - The same status on an unsigned URL stays a plain error.
+  - These statuses are permanent, so the engine no longer retries them 5 times.
+- **Retry and Resume carry fresh cookies.** Snapshots now include the job's
+  `referrer`. The worker collects cookies for the URL and that page from the
+  allowlist, exactly as it does for a new download.
+- **Cookies are structured** (`domain`, `path`, `secure`, `hostOnly`, …). They are
+  the union of the target's and the page's cookies, from allowlisted domains only.
+  The host sends each cookie only where it belongs, and gives yt-dlp a private
+  `cookies.txt` (Phase 1).
+
+**Sniffer fixes (`src/filters.ts`, `src/content.ts`)**
+- **Image size floor.** v1 took the larger of the video floor (500 KB) and the image
+  floor, so nearly every photo was hidden.
+  - Images now have their own floor, default **30 KB**, chosen from Any / 10 / 30 /
+    50 / 100 KB.
+  - The network sniffer still drops images with no declared size (tracking pixels).
+  - Stored v1 settings are migrated (`settingsVersion` 2): the old 100 KB default
+    becomes 30 KB. The free-form v1 save path is cleared, because v2 only saves into
+    approved folders.
+- **Page images are real entries.** Every `<img>` of 200 px or more (intrinsic size)
+  becomes a list entry, and so does every `<video>`/`<audio>` with an http(s) source.
+  This holds even if they came from cache or had no Content-Length.
+  - Images use their largest `srcset` candidate, including `<picture><source>`; the
+    small `src` becomes the preview.
+  - Photos set as an inline `background-image` are included too.
+  - `blob:` videos are reached through their page instead.
+- **On a watch page**, only sniffed video/stream requests are suppressed (the page
+  entry covers them). Images are kept, so a photo post shows its photos.
+- **Feed → permalink.** In a feed, the page URL names no post, and v1 sent it to
+  yt-dlp anyway.
+
+  The content script now collects the links around the video, nearest ancestor
+  first. It stops at the post card (`article` / `[role=article]`) and reads at most
+  12 levels, 40 links each. The first level that contains a post link wins. Within
+  that level, the post linked most often wins (a card links its own post several
+  times).
+  - The floating button on a `blob:` video downloads that post.
+  - "Download this page / post" in the context menu uses the element that was
+    right-clicked.
+  - On a known site's feed with no post link, the user gets "This is a feed, not a
+    single post…" instead of a yt-dlp failure. Pasting a feed URL gets the same
+    message.
+  - On an unknown site, the page URL still goes to yt-dlp's generic extractor.
+  - Post URLs are canonicalised (tracking parameters dropped) before they reach
+    yt-dlp.
+- **Broader watch-page patterns:**
+  - Instagram: `/p/`, `/reel/`, `/reels/<id>`, `/tv/`, `/<user>/p|reel/`, and a
+    single story `/stories/<user>/<id>`.
+  - Facebook: `/reel/`, `/videos/`, `/watch?v=`, `/share/v|r|p/`, `story.php` and
+    `permalink.php` (with an id), `/stories/<id>/…`, group and page posts,
+    `fb.watch`.
+  - TikTok: any subdomain, `/@user/video/<id>`, `/t/`, `/embed/`, and `vm.`/`vt.`
+    short links.
+  - X / Twitter: `/status/<id>`, including `/i/status/`.
+  - YouTube: `m.` and `music.` included.
+  - Reddit: `/comments/`, `/r/<sub>/s/<id>` share links, `v.redd.it`.
+  - Also `player.vimeo.com/video/`, `dai.ly`, `clips.twitch.tv` and `b23.tv`.
+
+**Host (`backend/`)**
+- `failure.go`:
+  - HTTP failures are typed (`StatusError`).
+  - 401/403/404/410 are permanent.
+  - `failureCode` returns `link_expired` for 401/403/410 on a signed URL, including
+    yt-dlp's `HTTP Error 403` output.
+- **History survives the host exiting.** At start-up, finished jobs are adopted from
+  the journal (the newest 200; older ones are forgotten). The Downloads list is
+  therefore the same every time the extension reconnects. Unfinished jobs come back
+  as `interrupted` with a `resumeMode`.
+- `discard` deletes the partial files, only inside the job's folder and never the
+  finished file:
+  - the chunk parts in `.qd-parts`;
+  - for yt-dlp: `<name>.part`, `.ytdl`, `.part-FragN`, and the `.fNNN.*` and
+    `.temp.*` intermediates.
+- `hello {cleanupDays}` deletes interrupted jobs older than that many days, with their
+  partial files. The extension sends the Settings value (default 7).
+- `retry` takes fresh cookies and re-checks the folder against the approved list. It
+  replaces the old entry instead of adding a second one.
+- **`_.ehtml` fixed.**
+  - A URL with no filename is named after its host
+    (`https://example.com/` → `example.com.html`).
+  - Common types use their usual extension (`text/html` → `.html`, not Windows'
+    first-listed `.ehtml`).
+  - `;charset=` is ignored when looking the type up.
+- `host/register-v2.ps1`:
+  - builds `bin\qd-host.exe` with the expected origin compiled in;
+  - writes `bin\com.quickdownload.host.json`, whose `allowed_origins` is the fixed ID
+    only;
+  - registers it for Chrome, Edge and Brave under HKCU;
+  - `-Unregister` removes it.
+
+  v1's `com.downloader.app` registration is not touched, so v1 keeps working side by
+  side.
+
+### How Resume works
+
+| Job | What Resume does | UI note |
+|---|---|---|
+| Chunked HTTP engine, file ≥ 2 MiB, parts kept | Re-probes the file. If size, ETag and Last-Modified still match, it **continues** every chunk from where it stopped. If anything changed, it deletes the parts and starts again, so two versions are never spliced. | "Resume continues from X already downloaded." |
+| Chunked engine, small file (< 2 MiB) or no byte ranges | **Restarts** from zero (single stream, nothing kept). | "…starts it again from the beginning." |
+| yt-dlp (HLS, DASH, YouTube, site pages) | **yt-dlp decides** (see below). | "yt-dlp continues its partial file when the site serves the same format again; otherwise it starts over." |
+
+yt-dlp is run again with the same URL, folder and output template
+(`%(title).150B [%(id)s].%(ext)s`, which is deterministic), using its default
+`--continue`:
+
+- **Progressive / DASH formats over HTTP** (most of YouTube): yt-dlp finds
+  `<name>.fNNN.ext.part` and continues it with a Range request. The signed URL is new,
+  but that does not matter as long as yt-dlp picks the **same format** (itag). If the
+  site now offers a different best format, the file name differs and that stream
+  starts from zero.
+- **HLS / fragmented DASH with the native downloader**: progress is kept in the
+  `.ytdl` file next to the `.part-FragN` files, and yt-dlp continues from the first
+  missing fragment.
+- **Restart cases**:
+  - live streams;
+  - downloads that use ffmpeg as the downloader (some encrypted HLS or unusual
+    playlists);
+  - format changes, as above.
+- **Interrupted during the merge**: the finished per-format files are still there, so
+  yt-dlp skips both downloads and merges again.
+
+The UI therefore never promises that a yt-dlp job will continue; it says "try". This
+is **not verified on this machine** (no yt-dlp is installed here). The manual test
+steps include a yt-dlp resume check.
+
+### Chrome lifecycle check
+
+The Phase 1 approval message still contained the placeholder for the Chrome
+`lifecycle.log` result, so the Chrome run is recorded as **unconfirmed**. The Edge 158
+results stand (Phase 1). The host's behaviour does not depend on the Chrome result:
+it exits on EOF in every case measured.
+
+### v1 → v2 feature checklist
+
+Confirm each line before v1 is removed. "Same" means the v2 behaviour matches v1.
+
+| v1 feature | v2 | Notes |
+|---|---|---|
+| Sniff video/audio/HLS/DASH from network responses | Same | |
+| Sniff images | Better | Own 30 KB floor; page images listed even without a network hit. |
+| Thumbnails (video frame, poster, image) | Same | |
+| This tab / Everything scope, rescan, clear, clear finished | Same | |
+| Master on/off switch, grey icon, badge count | Same | |
+| Paste a URL to download | Same | In Detected; feed URLs get an explanation instead of failing. |
+| Quality picker (best / 1080 / 720 / audio-only mp3), per item and default | Same | |
+| Floating button on videos, corner and margin settings | Better | Feed videos go to their post. |
+| Context menu: link, media, image, page | Better | The page item resolves the post; translated. |
+| Context menu "Open dashboard" | Replaced | "Open downloads page". |
+| Take over the browser's own downloads | Same | |
+| Notifications on complete / fail; auto-remove finished items from the list | Same | Translated; expired links explained. |
+| Smart domain filter, minimum size, cookie allowlist | Same | |
+| Dark / light theme, side panel | Same | |
+| Free-form save folder | Changed | Pick from approved folders (Settings → Download folders). |
+| Dashboard at `http://127.0.0.1:9090` | Replaced | Downloads view / downloads page; no local server. |
+| Dashboard: stats, job cards, chunk bars, speed, ETA, error | Same | |
+| Dashboard: Cancel, Retry, Show in folder, Clear finished | Same | Retry sends fresh cookies. |
+| Dashboard: tools banner | Partial | Says yt-dlp/ffmpeg are missing, but does not list the folders searched (they are in `logs\host.log`). |
+| Dashboard: download folder shown | Same | In the Downloads view toolbar. |
+| Multi-connection chunked downloads | Same | Same engine. |
+| yt-dlp for streams and site pages, ffmpeg merge | Same | Same engine; cookies go through a private `cookies.txt`. |
+| Downloads keep running after the browser closes | **Changed (decided)** | They stop and show as Interrupted; Resume them next time. |
+| Resume after a restart | **New** | v1 had none. |
+| Delete partial files; auto-clean after N days | **New** | |
+| Thai UI | **New** | |
+| Chromium (non-Brave) registry key | Dropped (decided) | Chrome, Edge and Brave only. |
+| HTTP API for other local tools | Dropped (decided) | No local server, for security. |
+| v1 installer `host\install-windows.ps1` | Pending | v2 uses `register-v2.ps1` until the Phase 3 installer. |
+
+### Tests added
+
+- **Extension** (`npm test`, 100 tests):
+  - `hostClient.test.mjs` uses a fake port to cover: hello first, holds, linger,
+    reconnect / backoff / give-up, timeouts, and a missing or busy host.
+  - `phase2.test.mjs` covers:
+    - watch-page and feed patterns, and permalink resolution;
+    - srcset and page items;
+    - job buttons, notes, order and totals;
+    - en/th key parity and placeholders, every key used in code or markup exists,
+      and language resolution.
+  - `contextMenu` was updated for: feed → post, the need-permalink notice, the
+    downloads item, and error text.
+  - `filtering` was updated for: the separate image floor, settings migration, and
+    the corner list matching the content script.
+- **Host** (`go test ./...`):
+  - `phase2_test.go` covers:
+    - signed URLs and failure codes;
+    - an expired link failing after at most 2 requests;
+    - filenames, including `_.ehtml`;
+    - finding partial files, including names that contain `[id]`;
+    - adopting and trimming history, and the remove rules.
+  - `host_test.go` covers deleting history and auto-clean, and retry with fresh
+    cookies and a folder check.

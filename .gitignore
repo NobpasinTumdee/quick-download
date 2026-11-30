@@ -28,4 +28,4 @@ Thumbs.db
 .DS_Store
 
 
-extension.pem
+*.pem

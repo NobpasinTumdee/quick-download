@@ -52,7 +52,7 @@ func (m *Manager) execute(parent context.Context, job *Job) {
 			if m.stopping.Load() {
 				// yt-dlp keeps its own .part file and resumes it when rerun
 				// with the same output name.
-				job.setState(StateInterrupted)
+				m.markInterrupted(job)
 				return
 			}
 			if ctx.Err() != nil || job.State() == StateCanceled {
@@ -118,7 +118,7 @@ func (m *Manager) execute(parent context.Context, job *Job) {
 
 	if err != nil {
 		if m.stopping.Load() {
-			job.setState(StateInterrupted)
+			m.markInterrupted(job)
 			if !parallel {
 				// A single stream writes straight into the final file and
 				// cannot resume; left behind, it would also push the next
@@ -194,7 +194,7 @@ func (m *Manager) probe(ctx context.Context, job *Job) (probeInfo, error) {
 	defer drainAndClose(resp2.Body)
 
 	if resp2.StatusCode >= 400 {
-		return info, fmt.Errorf("server replied %s", resp2.Status)
+		return info, statusError(resp2)
 	}
 
 	fallback := readProbeHeaders(resp2, job.URL)
@@ -392,6 +392,10 @@ func (m *Manager) fetchChunk(ctx context.Context, job *Job, c *Chunk) error {
 			return ctx.Err()
 		}
 		lastErr = err
+		if permanent(err) {
+			// 401/403/404/410 will not change on a second try.
+			break
+		}
 	}
 	return fmt.Errorf("chunk %d failed after %d retries: %w", c.Index, m.cfg.MaxRetries, lastErr)
 }
@@ -411,6 +415,9 @@ func (m *Manager) streamRange(ctx context.Context, job *Job, c *Chunk, w io.Writ
 	}
 	defer drainAndClose(resp.Body)
 
+	if resp.StatusCode >= 400 {
+		return statusError(resp)
+	}
 	if resp.StatusCode != http.StatusPartialContent {
 		return fmt.Errorf("expected 206 Partial Content, got %s", resp.Status)
 	}
@@ -496,7 +503,7 @@ func (m *Manager) downloadSingle(ctx context.Context, job *Job, size int64) erro
 	}
 	defer drainAndClose(resp.Body)
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("server replied %s", resp.Status)
+		return statusError(resp)
 	}
 
 	out, err := os.OpenFile(finalPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
@@ -595,23 +602,76 @@ func filenameFrom(resp *http.Response, rawURL, mimeType string) string {
 		}
 	}
 	if u, err := url.Parse(rawURL); err == nil {
-		base := path.Base(u.Path)
-		if unescaped, err := url.PathUnescape(base); err == nil {
-			base = unescaped
-		}
-		if s := sanitizeFilename(base); s != "" && s != "/" && s != "." {
-			if filepath.Ext(s) == "" {
-				s += extensionFor(mimeType)
+		// path.Base("/") is "/" itself, which sanitising turns into "_": a site
+		// root must fall through to the host name instead.
+		if p := strings.Trim(u.Path, "/"); p != "" {
+			base := path.Base(p)
+			if unescaped, err := url.PathUnescape(base); err == nil {
+				base = unescaped
 			}
-			return s
+			if s := sanitizeFilename(base); s != "" {
+				if filepath.Ext(s) == "" {
+					s += extensionFor(mimeType)
+				}
+				return s
+			}
+		}
+		if s := sanitizeFilename(u.Hostname()); s != "" {
+			return s + extensionFor(mimeType)
 		}
 	}
 	return "download" + extensionFor(mimeType)
 }
 
+// preferredExt maps common types to the extension people expect. Go's
+// mime.ExtensionsByType returns extensions in alphabetical order, merged with
+// whatever the Windows registry lists, so "text/html" comes back as ".ehtml"
+// and "image/jpeg" as ".jfif" on some machines.
+var preferredExt = map[string]string{
+	"text/html":                ".html",
+	"text/plain":               ".txt",
+	"text/css":                 ".css",
+	"text/javascript":          ".js",
+	"application/javascript":   ".js",
+	"application/json":         ".json",
+	"application/xml":          ".xml",
+	"text/xml":                 ".xml",
+	"application/pdf":          ".pdf",
+	"application/zip":          ".zip",
+	"application/octet-stream": ".bin",
+	"image/jpeg":               ".jpg",
+	"image/png":                ".png",
+	"image/gif":                ".gif",
+	"image/webp":               ".webp",
+	"image/avif":               ".avif",
+	"image/svg+xml":            ".svg",
+	"image/bmp":                ".bmp",
+	"image/heic":               ".heic",
+	"video/mp4":                ".mp4",
+	"video/webm":               ".webm",
+	"video/quicktime":          ".mov",
+	"video/x-matroska":         ".mkv",
+	"video/x-msvideo":          ".avi",
+	"video/x-flv":              ".flv",
+	"video/mp2t":               ".ts",
+	"audio/mpeg":               ".mp3",
+	"audio/mp4":                ".m4a",
+	"audio/aac":                ".aac",
+	"audio/ogg":                ".ogg",
+	"audio/opus":               ".opus",
+	"audio/wav":                ".wav",
+	"audio/x-wav":              ".wav",
+	"audio/flac":               ".flac",
+	"audio/webm":               ".weba",
+}
+
 func extensionFor(mimeType string) string {
+	mimeType = strings.ToLower(strings.TrimSpace(strings.SplitN(mimeType, ";", 2)[0]))
 	if mimeType == "" {
 		return ".bin"
+	}
+	if ext, ok := preferredExt[mimeType]; ok {
+		return ext
 	}
 	if exts, err := mime.ExtensionsByType(mimeType); err == nil && len(exts) > 0 {
 		return exts[0]

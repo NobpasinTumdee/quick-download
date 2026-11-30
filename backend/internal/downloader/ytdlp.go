@@ -847,6 +847,9 @@ func (m *Manager) consumeYtDlpLine(job *Job, line string) {
 		// Each Destination line starts a new track.
 		job.beginStream()
 		job.setFinalPath(m.normalizeJobPath(job, mm[1]), false)
+		// Record the file name now: if the host dies mid-download, Delete needs
+		// it to find the .part file yt-dlp leaves next to it.
+		m.persist(job)
 		m.Broadcast()
 		return
 	}

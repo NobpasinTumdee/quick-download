@@ -1,5 +1,12 @@
 # Quick Download
 
+> **v2 branch.** The extension in `extension/` is now v2: it talks to the
+> `qd-host` Native Messaging host (no local server, no dashboard). Set it up with
+> `host\register-v2.ps1`, then load `extension/` unpacked; its ID is always
+> `kkdneijeaicbncecdhfjolkodalniecl`. The rest of this README still describes v1,
+> which keeps working side by side until it is removed. Status, decisions and the
+> v1 → v2 checklist: [`docs/PROGRESS.md`](docs/PROGRESS.md).
+
 A lightweight, IDM-style universal downloader in three parts: a Chrome MV3 extension
 that sniffs media on pages (including HLS/DASH streams hidden behind blob URLs), a Go
 engine that fetches direct files over 4–8 parallel HTTP range connections and hands

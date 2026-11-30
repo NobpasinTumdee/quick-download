@@ -9,7 +9,7 @@
  * Pure functions only — no chrome.* access — so `node --test` can exercise them.
  */
 
-import type { MediaKind, StreamType } from './types.js';
+import { ERROR_NEED_PERMALINK, type LinkLevels, type MediaItem, type MediaKind, type ScanResult, type StreamType } from './types.js';
 
 /** Streaming manifests — the handle to an entire adaptive stream. */
 export const HLS_EXT_RE = /\.(m3u8|m3u)(\?|#|$)/i;
@@ -45,6 +45,7 @@ export const SITE_HOSTS = [
   'reddit.com', 'soundcloud.com', 'bilibili.com',
   'nicovideo.jp', 'odysee.com', 'rumble.com',
   'streamable.com', 'bitchute.com', 'ted.com',
+  'dai.ly', 'redd.it', 'b23.tv',
 ];
 
 /**
@@ -200,30 +201,265 @@ export function isWatchPageUrl(url: string): boolean {
 
   const host = hostOf(url);
   const path = u.pathname;
+  const is = (...domains: string[]): boolean => hostMatches(host, domains);
 
-  if (hostMatches(host, ['youtube.com', 'youtube-nocookie.com'])) {
+  // youtube.com covers www., m. and music.
+  if (is('youtube.com', 'youtube-nocookie.com')) {
     if (path === '/watch' && u.searchParams.get('v')) return true;
     return /^\/(shorts|live|embed|v)\/[\w-]+/.test(path);
   }
   if (host === 'youtu.be') return /^\/[\w-]{6,}/.test(path);
 
-  if (host === 'vimeo.com') return /^\/\d+/.test(path) || /^\/[\w-]+\/[\w-]+/.test(path);
-  if (host === 'dailymotion.com') return /^\/video\//.test(path);
-  if (host === 'twitch.tv') return /^\/videos\/\d+/.test(path) || /^\/[\w-]+\/clip\//.test(path);
-  if (hostMatches(host, ['twitter.com', 'x.com'])) return /\/status\/\d+/.test(path);
-  if (host === 'tiktok.com') return /\/video\/\d+/.test(path) || /^\/t\//.test(path);
-  if (host === 'instagram.com') return /^\/(p|reel|tv)\//.test(path);
-  if (hostMatches(host, ['facebook.com', 'fb.watch'])) return /\/(videos?|watch|reel)\//.test(path) || host === 'fb.watch';
-  if (host === 'reddit.com') return /\/comments\//.test(path);
-  if (host === 'soundcloud.com') return /^\/[\w-]+\/[\w-]+/.test(path);
-  if (host === 'bilibili.com') return /^\/video\//.test(path);
-  if (host === 'nicovideo.jp') return /^\/watch\//.test(path);
-  if (hostMatches(host, ['odysee.com', 'rumble.com', 'streamable.com', 'bitchute.com'])) {
+  if (host === 'player.vimeo.com') return /^\/video\/\d+/.test(path);
+  if (is('vimeo.com')) {
+    return /^\/(\d+|channels\/[\w-]+\/\d+|groups\/[\w-]+\/videos\/\d+)\/?$/.test(path) ||
+      /^\/[\w-]+\/[\w-]+/.test(path);
+  }
+  if (is('dailymotion.com')) return /^\/video\//.test(path);
+  if (host === 'dai.ly') return /^\/\w+/.test(path);
+  if (host === 'clips.twitch.tv') return /^\/[\w-]+/.test(path);
+  if (is('twitch.tv')) return /^\/videos\/\d+/.test(path) || /^\/[\w-]+\/clip\//.test(path);
+  // /<user>/status/<id>, /i/status/<id>, .../status/<id>/video/1
+  if (is('twitter.com', 'x.com')) return /\/status\/\d+/.test(path);
+  if (host === 'vm.tiktok.com' || host === 'vt.tiktok.com') return /^\/\w+/.test(path);
+  if (is('tiktok.com')) {
+    return /^\/@[^/]+\/video\/\d+/.test(path) || /^\/(t|embed(\/v2)?)\/\w+/.test(path);
+  }
+  if (is('instagram.com')) {
+    // /p/<code>, /reel/<code>, /reels/<code>, /tv/<code>, the same under a
+    // /<user>/ prefix, and a single story: /stories/<user>/<id>.
+    return /^\/([\w.]+\/)?(p|reels?|tv)\/[\w-]+/.test(path) ||
+      /^\/stories\/[\w.]+\/\d+/.test(path);
+  }
+  if (host === 'fb.watch') return /^\/[\w-]+/.test(path);
+  if (is('facebook.com')) {
+    if (/^\/watch\/?$/.test(path)) return !!u.searchParams.get('v');
+    if (/^\/(story|permalink|video)\.php$/.test(path)) {
+      return !!(u.searchParams.get('story_fbid') || u.searchParams.get('v'));
+    }
+    return /\/(videos|reel|reels)\/[\w.-]+/.test(path) ||
+      /^\/share\/(v|r|p)\/\w+/.test(path) ||
+      /^\/stories\/\d+\/[\w=-]+/.test(path) ||
+      /^\/groups\/[\w.]+\/(permalink|posts)\/\d+/.test(path) ||
+      /^\/[\w.]+\/posts\/[\w]+/.test(path);
+  }
+  if (is('reddit.com')) return /\/comments\//.test(path) || /^\/r\/\w+\/s\/\w+/.test(path);
+  if (host === 'v.redd.it' || host === 'redd.it') return /^\/\w+/.test(path);
+  if (is('soundcloud.com')) return /^\/[\w-]+\/[\w-]+/.test(path);
+  if (is('bilibili.com')) return /^\/video\//.test(path);
+  if (host === 'b23.tv') return /^\/\w+/.test(path);
+  if (is('nicovideo.jp')) return /^\/watch\//.test(path);
+  if (is('odysee.com', 'rumble.com', 'streamable.com', 'bitchute.com')) {
     return path.length > 1;
   }
-  if (host === 'ted.com') return /^\/talks\//.test(path);
+  if (is('ted.com')) return /^\/talks\//.test(path);
 
   return false;
+}
+
+/**
+ * True on a page of a supported site that is not itself one post: a feed, a
+ * profile, a search. Its URL is never a download - the post's is.
+ */
+export function isFeedPage(url: string): boolean {
+  return isSiteHost(url) && !isWatchPageUrl(url);
+}
+
+/**
+ * Reduces a post URL to its identity, so the same post linked three times
+ * (timestamp, caption, comments) counts as one, and tracking parameters do
+ * not reach yt-dlp.
+ */
+export function canonicalPermalink(raw: string): string {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return raw;
+  }
+  if (isYouTubeHost(raw)) return cleanPageUrl(raw);
+  u.hash = '';
+  const host = hostOf(raw);
+  if (hostMatches(host, ['facebook.com'])) {
+    // Facebook keeps the identity in the query on some URL shapes.
+    const keep = new URLSearchParams();
+    for (const key of ['v', 'story_fbid', 'id']) {
+      const value = u.searchParams.get(key);
+      if (value) keep.set(key, value);
+    }
+    u.search = keep.toString();
+  } else if (hostMatches(host, ['instagram.com', 'tiktok.com', 'twitter.com', 'x.com', 'reddit.com'])) {
+    u.search = '';
+  }
+  return u.toString();
+}
+
+/**
+ * Finds the post a video in a feed belongs to.
+ *
+ * In a feed (instagram.com/, facebook.com/, x.com/home, tiktok.com/foryou)
+ * the page URL names no video, and v1 sent it to yt-dlp anyway. The post's own
+ * link is in the DOM around the video, though: the timestamp or the "..."
+ * menu of the card. The content script collects the links of each ancestor,
+ * nearest first; the first level that holds a post link wins, and among
+ * several the one linked most often (a card links its own post repeatedly,
+ * other posts at most once).
+ */
+export function resolvePermalink(levels: LinkLevels | undefined, base: string): string | null {
+  for (const level of levels ?? []) {
+    const counts = new Map<string, number>();
+    for (const href of level) {
+      let abs: string;
+      try {
+        abs = new URL(href, base).href;
+      } catch {
+        continue;
+      }
+      if (!isWatchPageUrl(abs)) continue;
+      const key = canonicalPermalink(abs);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    let best: string | null = null;
+    let bestCount = 0;
+    for (const [url, count] of counts) {
+      if (count > bestCount) {
+        best = url;
+        bestCount = count;
+      }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+
+/**
+ * Picks the largest candidate of a srcset, which is the full-size photo; the
+ * <img src> is often a small preview. Follows the HTML parsing rules closely
+ * enough for real sites: a URL runs to the next whitespace and may itself
+ * contain commas (Instagram's do), descriptors run to the next comma.
+ */
+export function pickLargestSrcset(srcset: string | undefined, fallback: string): string {
+  if (!srcset) return fallback;
+  let best = fallback;
+  let bestScore = 0;
+  let i = 0;
+  const s = srcset;
+  while (i < s.length) {
+    while (i < s.length && /[\s,]/.test(s[i])) i++;
+    if (i >= s.length) break;
+    let start = i;
+    while (i < s.length && !/\s/.test(s[i])) i++;
+    let url = s.slice(start, i);
+    let descriptor = '';
+    if (url.endsWith(',')) {
+      url = url.replace(/,+$/, '');
+    } else {
+      start = i;
+      let depth = 0;
+      while (i < s.length && (s[i] !== ',' || depth > 0)) {
+        if (s[i] === '(') depth++;
+        if (s[i] === ')') depth--;
+        i++;
+      }
+      descriptor = s.slice(start, i).trim();
+    }
+    if (!url) continue;
+    const m = descriptor.match(/^(\d+(?:\.\d+)?)([wx])$/i);
+    // Width descriptors outrank density ones; 1x is the implicit default.
+    const score = m ? (m[2].toLowerCase() === 'w' ? Number(m[1]) : Number(m[1]) * 1000) : 1000;
+    if (score > bestScore) {
+      best = url;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+/** A filename for a URL before the engine knows better. */
+export function guessName(url: string, kind: MediaKind, title?: string): string {
+  // Manifests are named master.m3u8 / index.mpd on every site in the world,
+  // so the page title is the only useful name for a stream.
+  if (kind === 'stream') {
+    const base = (title ?? '').trim().replace(/[\\/:*?"<>|]/g, '_').slice(0, 120);
+    return base || 'stream';
+  }
+  try {
+    const path = new URL(url).pathname;
+    const base = decodeURIComponent(path.split('/').filter(Boolean).pop() ?? '');
+    if (base && base.includes('.')) return base;
+  } catch {
+    /* fall through */
+  }
+  return `${kind}-${Date.now()}`;
+}
+
+/** What turning page findings into list entries needs from settings. */
+export interface PageItemOptions {
+  captureImages: boolean;
+  /** Smallest edge, in CSS pixels of the intrinsic size, an image must have. */
+  minImageEdge: number;
+}
+
+export const MIN_PAGE_IMAGE_EDGE = 200;
+
+/**
+ * Turns what the page scanner found into list entries of their own.
+ *
+ * In v1 the DOM only decorated network finds with thumbnails, so a photo
+ * served from cache, or with no Content-Length, never appeared at all. Here
+ * every sizeable image is an entry (at its largest srcset size), and so is a
+ * <video>/<audio> with a real http(s) source. A blob: source is not a
+ * downloadable URL; that video is reached through its page instead.
+ */
+export function itemsFromScan(scan: ScanResult, tabId: number, opts: PageItemOptions): MediaItem[] {
+  const out: MediaItem[] = [];
+  const seen = new Set<string>();
+  const now = Date.now();
+  for (const m of scan.media ?? []) {
+    let url = m.tag === 'image' ? pickLargestSrcset(m.srcset, m.src) : m.src;
+    if (!/^https?:/i.test(url)) continue;
+    try {
+      url = new URL(url, scan.pageUrl).href;
+    } catch {
+      continue;
+    }
+    if (seen.has(url) || isNoiseUrl(url) || isAdHost(url) || isExtractorOnlyHost(url)) continue;
+
+    let kind: MediaKind;
+    let streamType: StreamType = 'direct';
+    if (m.tag === 'image') {
+      if (!opts.captureImages) continue;
+      const edge = Math.max(m.width ?? 0, m.height ?? 0);
+      if (edge && edge < opts.minImageEdge) continue;
+      kind = 'image';
+    } else {
+      streamType = classify(url, '');
+      if (streamType === 'site') continue;
+      kind = streamType === 'direct' ? (m.tag === 'audio' ? 'audio' : 'video') : 'stream';
+    }
+    seen.add(url);
+    out.push({
+      id: `page:${tabId}:${url}`,
+      url,
+      filename: guessName(url, kind, m.title || scan.pageTitle),
+      kind,
+      streamType,
+      mime: '',
+      size: 0,
+      tabId,
+      pageUrl: scan.pageUrl,
+      pageTitle: scan.pageTitle,
+      seenAt: now,
+      // The small src is a cheap preview; the full-size URL is the download.
+      thumbnail: m.tag === 'image' ? m.src || url : m.thumbnail,
+      width: m.width,
+      height: m.height,
+      duration: m.duration,
+      labelKey: 'labelOnPage',
+      source: 'page',
+    });
+  }
+  return out;
 }
 
 /**
@@ -296,9 +532,13 @@ export function kindFor(streamType: StreamType, mime: string, url: string): Medi
 export interface SniffOptions {
   /** Reject ad/tracking/telemetry hosts and extractor-only CDNs. */
   smartFilter: boolean;
-  /** Global floor in bytes. Only applied when the size is actually known. */
+  /** Floor for audio and video, in bytes. Only applied when the size is known. */
   minBytes: number;
-  /** Extra floor for images, on top of minBytes. */
+  /**
+   * Floor for images, in bytes. It replaces minBytes for images rather than
+   * adding to it: v1 took the larger of the two, so the 500 KB video floor
+   * hid nearly every photo.
+   */
   imageMinBytes: number;
   captureImages: boolean;
   captureStreams: boolean;
@@ -359,7 +599,7 @@ export function sniffDecision(
 
   if (kind === 'image') {
     if (!options.captureImages) return { keep: false, reason: 'image capture disabled' };
-    const floor = Math.max(options.minBytes, options.imageMinBytes);
+    const floor = Math.max(0, options.imageMinBytes);
     if (size > 0 && size < floor) return { keep: false, reason: `image below ${floor} bytes` };
     // An image of unknown size is almost always a tracking pixel or a lazily
     // streamed sprite, so images alone are required to declare a size.
@@ -404,4 +644,25 @@ export function youTubeVideoId(raw: string): string | undefined {
  */
 export function youTubeThumbnail(id: string | undefined): string | undefined {
   return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : undefined;
+}
+
+/**
+ * What the floating button downloads. A video with an http(s) source is that
+ * file. A blob: video is reached through its page - and in a feed, through the
+ * post's own link found around it, never the feed URL itself (v1 sent the
+ * feed URL to yt-dlp, which then failed or fetched the wrong thing).
+ */
+export function pageDownloadTarget(source: {
+  url: string;
+  pageUrl?: string;
+  streamType?: StreamType;
+  links?: LinkLevels;
+}): { url?: string; kind?: StreamType; errorCode?: string } {
+  if (source.streamType !== 'site') return { url: source.url, kind: source.streamType };
+  const page = source.pageUrl || source.url;
+  if (isWatchPageUrl(page)) return { url: cleanPageUrl(page), kind: 'site' };
+  const post = resolvePermalink(source.links, page);
+  if (post) return { url: post, kind: 'site' };
+  if (isFeedPage(page)) return { errorCode: ERROR_NEED_PERMALINK };
+  return { url: page, kind: 'site' };
 }

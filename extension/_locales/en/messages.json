@@ -1,0 +1,411 @@
+{
+  "appName": {
+    "message": "Quick Download",
+    "description": "Extension name; keep in English."
+  },
+  "appDescription": {
+    "message": "Detects video, audio and images on a page and downloads them with the local Quick Download engine."
+  },
+  "actionTitleOff": {
+    "message": "Quick Download (off)"
+  },
+  "menuLink": {
+    "message": "Download link"
+  },
+  "menuMedia": {
+    "message": "Download this video / audio"
+  },
+  "menuImage": {
+    "message": "Download image"
+  },
+  "menuPage": {
+    "message": "Download this page / post"
+  },
+  "menuDownloads": {
+    "message": "Open downloads page"
+  },
+  "notifyQueued": {
+    "message": "Download queued"
+  },
+  "notifyCannotStart": {
+    "message": "Could not start the download"
+  },
+  "notifyComplete": {
+    "message": "Download complete"
+  },
+  "notifyFailed": {
+    "message": "Download failed"
+  },
+  "errHostMissing": {
+    "message": "The Quick Download engine is not installed or not registered. Run host\\register-v2.ps1, then try again."
+  },
+  "errHostBusy": {
+    "message": "Quick Download is in use by another browser or profile, or still closing. Try again in a few seconds."
+  },
+  "errLinkExpired": {
+    "message": "Link expired – reopen the page and download again"
+  },
+  "errNeedPermalink": {
+    "message": "This is a feed, not a single post. Open the post itself (or right-click its video) and try again."
+  },
+  "fabTitle": {
+    "message": "Download with Quick Download"
+  },
+  "fabAria": {
+    "message": "Download this video"
+  },
+  "engineOffline": {
+    "message": "engine offline"
+  },
+  "engineIdle": {
+    "message": "engine idle"
+  },
+  "engineUnavailable": {
+    "message": "engine unavailable"
+  },
+  "engineVersion": {
+    "message": "engine $1"
+  },
+  "masterToggleTitle": {
+    "message": "Detect media on pages"
+  },
+  "themeTitle": {
+    "message": "Switch theme"
+  },
+  "openSidePanel": {
+    "message": "Open in side panel"
+  },
+  "openDownloadsPage": {
+    "message": "Open downloads page"
+  },
+  "viewDetected": {
+    "message": "Detected"
+  },
+  "viewDownloads": {
+    "message": "Downloads"
+  },
+  "viewSettings": {
+    "message": "Settings"
+  },
+  "hostProblemTitle": {
+    "message": "The download engine is not available"
+  },
+  "toolsMissingTitle": {
+    "message": "Download engine is incomplete"
+  },
+  "toolsMissingText": {
+    "message": "yt-dlp / ffmpeg are required for HLS, DASH and site pages. Direct files still work."
+  },
+  "pausedText": {
+    "message": "Sniffing is off. Existing downloads keep running."
+  },
+  "pasteUrl": {
+    "message": "Paste a video, image or page URL"
+  },
+  "get": {
+    "message": "Get"
+  },
+  "manualQueued": {
+    "message": "Queued. See Downloads."
+  },
+  "scopeTab": {
+    "message": "This tab"
+  },
+  "scopeAll": {
+    "message": "Everything"
+  },
+  "rescanTitle": {
+    "message": "Rescan the page"
+  },
+  "clearFinished": {
+    "message": "Clear finished"
+  },
+  "clearFinishedDetectedTitle": {
+    "message": "Remove items that finished downloading"
+  },
+  "clearFinishedJobsTitle": {
+    "message": "Remove completed, failed and cancelled downloads from the list (files stay on disk)"
+  },
+  "clearAll": {
+    "message": "Clear all"
+  },
+  "clearAllTitle": {
+    "message": "Clear the list (downloads in progress stay)"
+  },
+  "emptyTitle": {
+    "message": "Nothing detected yet"
+  },
+  "emptyText": {
+    "message": "Play a video or open an image, then reopen this panel."
+  },
+  "statActive": {
+    "message": "Active"
+  },
+  "statDone": {
+    "message": "Completed"
+  },
+  "statSpeed": {
+    "message": "Speed"
+  },
+  "statConnections": {
+    "message": "Connections"
+  },
+  "jobsEmptyTitle": {
+    "message": "No downloads yet"
+  },
+  "jobsEmptyText": {
+    "message": "Downloads you start appear here, with their progress."
+  },
+  "settingsGeneral": {
+    "message": "General"
+  },
+  "settingLanguage": {
+    "message": "Language"
+  },
+  "languageAuto": {
+    "message": "Browser language"
+  },
+  "settingNotify": {
+    "message": "Notify when a download finishes"
+  },
+  "settingsFolders": {
+    "message": "Download folders"
+  },
+  "foldersHelp": {
+    "message": "Quick Download only saves into folders on this list."
+  },
+  "settingSaveTo": {
+    "message": "Save to"
+  },
+  "addFolderPlaceholder": {
+    "message": "D:\\Videos"
+  },
+  "addFolder": {
+    "message": "Add folder"
+  },
+  "removeFolder": {
+    "message": "Remove"
+  },
+  "folderAdded": {
+    "message": "Folder added."
+  },
+  "folderRemoved": {
+    "message": "Folder removed."
+  },
+  "defaultFolder": {
+    "message": "Default ($1)"
+  },
+  "savingTo": {
+    "message": "Saving to $1"
+  },
+  "settingCleanupDays": {
+    "message": "Delete unfinished downloads after"
+  },
+  "unitDays": {
+    "message": "days"
+  },
+  "cleanupHelp": {
+    "message": "Interrupted downloads and their partial files are removed after this many days. 0 keeps them until you delete them."
+  },
+  "settingsDetection": {
+    "message": "Detection"
+  },
+  "settingStreams": {
+    "message": "Sniff HLS / DASH streams"
+  },
+  "settingImages": {
+    "message": "Detect images"
+  },
+  "settingMinImage": {
+    "message": "Ignore images under"
+  },
+  "anySize": {
+    "message": "Any size"
+  },
+  "settingMinSize": {
+    "message": "Ignore videos and audio under"
+  },
+  "settingSmart": {
+    "message": "Smart domain filter (ads, trackers, expiring CDNs)"
+  },
+  "settingThumbs": {
+    "message": "Scan the page for images and thumbnails"
+  },
+  "settingIntercept": {
+    "message": "Take over the browser's own downloads"
+  },
+  "settingAutoclean": {
+    "message": "Remove finished items from Detected after 5s"
+  },
+  "settingsVideo": {
+    "message": "Video"
+  },
+  "settingQuality": {
+    "message": "Default quality"
+  },
+  "settingFab": {
+    "message": "Floating button on videos (hover to download)"
+  },
+  "settingFabCorner": {
+    "message": "Button corner"
+  },
+  "cornerTopRight": {
+    "message": "Top right"
+  },
+  "cornerTopLeft": {
+    "message": "Top left"
+  },
+  "cornerBottomRight": {
+    "message": "Bottom right"
+  },
+  "cornerBottomLeft": {
+    "message": "Bottom left"
+  },
+  "settingFabMargin": {
+    "message": "Button margin"
+  },
+  "settingsPrivacy": {
+    "message": "Privacy"
+  },
+  "settingCookies": {
+    "message": "Send cookies to these domains only"
+  },
+  "cookiesOnlyTo": {
+    "message": "Cookies are sent only for: $1"
+  },
+  "cookiesNone": {
+    "message": "No cookies are ever sent."
+  },
+  "aboutText": {
+    "message": "Extension $1 · engine $2"
+  },
+  "qualityTitle": {
+    "message": "Quality"
+  },
+  "qualityBest": {
+    "message": "Best"
+  },
+  "quality1080": {
+    "message": "1080p"
+  },
+  "quality720": {
+    "message": "720p"
+  },
+  "qualityAudio": {
+    "message": "Audio only"
+  },
+  "download": {
+    "message": "Download"
+  },
+  "btnQueued": {
+    "message": "Queued"
+  },
+  "btnFailed": {
+    "message": "Failed"
+  },
+  "btnDownloading": {
+    "message": "Downloading"
+  },
+  "btnDone": {
+    "message": "Done"
+  },
+  "badgePage": {
+    "message": "page"
+  },
+  "labelHls": {
+    "message": "HLS stream"
+  },
+  "labelDash": {
+    "message": "DASH stream"
+  },
+  "labelPage": {
+    "message": "Page (yt-dlp)"
+  },
+  "labelThisPage": {
+    "message": "This page (yt-dlp)"
+  },
+  "labelYouTube": {
+    "message": "YouTube video"
+  },
+  "labelOnPage": {
+    "message": "On the page"
+  },
+  "kind_video": {
+    "message": "Video"
+  },
+  "kind_audio": {
+    "message": "Audio"
+  },
+  "kind_image": {
+    "message": "Image"
+  },
+  "kind_stream": {
+    "message": "Stream"
+  },
+  "kind_other": {
+    "message": "File"
+  },
+  "state_queued": {
+    "message": "Queued"
+  },
+  "state_probing": {
+    "message": "Checking"
+  },
+  "state_downloading": {
+    "message": "Downloading"
+  },
+  "state_merging": {
+    "message": "Merging"
+  },
+  "state_completed": {
+    "message": "Completed"
+  },
+  "state_failed": {
+    "message": "Failed"
+  },
+  "state_canceled": {
+    "message": "Cancelled"
+  },
+  "state_interrupted": {
+    "message": "Interrupted"
+  },
+  "eta": {
+    "message": "$1 left"
+  },
+  "resolving": {
+    "message": "Resolving…"
+  },
+  "chunkTitle": {
+    "message": "Part $1: $2 of $3"
+  },
+  "resumeContinue": {
+    "message": "Resume continues from $1 already downloaded."
+  },
+  "resumeRestart": {
+    "message": "This file cannot continue where it stopped: Resume starts it again from the beginning."
+  },
+  "resumeTry": {
+    "message": "yt-dlp continues its partial file when the site serves the same format again; otherwise it starts over."
+  },
+  "actionResume": {
+    "message": "Resume"
+  },
+  "actionReveal": {
+    "message": "Show in folder"
+  },
+  "actionRetry": {
+    "message": "Retry"
+  },
+  "actionOpenPage": {
+    "message": "Open page"
+  },
+  "actionCancel": {
+    "message": "Cancel"
+  },
+  "actionDelete": {
+    "message": "Delete"
+  },
+  "actionDeleteConfirm": {
+    "message": "Delete partial files?"
+  }
+}

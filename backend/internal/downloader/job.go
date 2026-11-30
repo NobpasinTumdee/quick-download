@@ -92,6 +92,7 @@ type Job struct {
 	resumable       bool
 	state           State
 	errMsg          string
+	errCode         string // machine-readable reason, see failure.go
 	finalPathLocked bool
 	// outputs is every path yt-dlp announced during the run, in order. The last
 	// one is usually the file, but when it is not, the earlier names are the
@@ -105,13 +106,17 @@ type Job struct {
 	etag         string
 	lastModified string
 	resume       *JobRecord
-	speed        float64 // bytes/sec, exponentially smoothed
-	createdAt    time.Time
-	startedAt    time.Time
-	finishedAt   time.Time
-	chunks       []*Chunk
-	req          Request
-	cancel       context.CancelFunc
+	// resumeMode is what a Resume would do; set when the job is interrupted.
+	resumeMode string
+	// savedBytes is the progress recorded by an earlier session (adopted jobs).
+	savedBytes int64
+	speed      float64 // bytes/sec, exponentially smoothed
+	createdAt  time.Time
+	startedAt  time.Time
+	finishedAt time.Time
+	chunks     []*Chunk
+	req        Request
+	cancel     context.CancelFunc
 
 	// Engine dispatch and streaming metadata.
 	engine string // EngineHTTP or EngineYtDlp
@@ -346,6 +351,7 @@ func (j *Job) fail(err error) {
 	j.mu.Lock()
 	j.state = StateFailed
 	j.errMsg = err.Error()
+	j.errCode = failureCode(j.URL, err)
 	j.finishedAt = time.Now()
 	j.mu.Unlock()
 }
@@ -413,12 +419,17 @@ type ChunkSnapshot struct {
 // JobSnapshot is the JSON contract with the GUI. Keep it flat and cheap to
 // serialise: we broadcast it several times per second.
 type JobSnapshot struct {
-	ID          string          `json:"id"`
-	URL         string          `json:"url"`
-	Filename    string          `json:"filename"`
-	Path        string          `json:"path"`
-	State       State           `json:"state"`
-	Error       string          `json:"error,omitempty"`
+	ID        string `json:"id"`
+	URL       string `json:"url"`
+	Referrer  string `json:"referrer,omitempty"` // the page it came from
+	Filename  string `json:"filename"`
+	Path      string `json:"path"`
+	State     State  `json:"state"`
+	Error     string `json:"error,omitempty"`
+	ErrorCode string `json:"errorCode,omitempty"`
+	// ResumeMode tells the UI what Resume will really do for an interrupted
+	// job: "continue", "restart" or "try" (yt-dlp decides). See ResumeModeFor.
+	ResumeMode  string          `json:"resumeMode,omitempty"`
 	Mime        string          `json:"mime,omitempty"`
 	Engine      string          `json:"engine"`
 	Dir         string          `json:"dir,omitempty"`
@@ -446,6 +457,7 @@ func (j *Job) Snapshot() JobSnapshot {
 	s := JobSnapshot{
 		ID:          j.ID,
 		URL:         j.URL,
+		Referrer:    j.req.Referrer,
 		Engine:      j.engine,
 		Dir:         j.dir,
 		Quality:     j.req.Quality,
@@ -456,6 +468,7 @@ func (j *Job) Snapshot() JobSnapshot {
 		Path:        j.finalPath,
 		State:       j.state,
 		Error:       j.errMsg,
+		ErrorCode:   j.errCode,
 		Mime:        j.mime,
 		Size:        j.size,
 		Speed:       j.speed,
@@ -466,6 +479,9 @@ func (j *Job) Snapshot() JobSnapshot {
 	}
 	if !j.finishedAt.IsZero() {
 		s.FinishedAt = j.finishedAt.UnixMilli()
+	}
+	if j.state == StateInterrupted {
+		s.ResumeMode = j.resumeMode
 	}
 
 	var done int64
@@ -502,6 +518,13 @@ func (j *Job) Snapshot() JobSnapshot {
 			s.ETA = j.ext.eta
 		}
 		return s
+	}
+
+	// A job carried over from an earlier session has no live chunks; show the
+	// bytes it had when it stopped.
+	if done == 0 && j.savedBytes > 0 {
+		done = j.savedBytes
+		s.Downloaded = done
 	}
 
 	switch {

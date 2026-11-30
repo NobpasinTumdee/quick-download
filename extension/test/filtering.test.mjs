@@ -8,11 +8,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { hostInList, isAdHost, parseDomainList, sniffDecision } from '../dist/filters.js';
+import { readFileSync } from 'node:fs';
 import {
+  DEFAULT_MIN_IMAGE_BYTES,
   DEFAULT_SETTINGS,
   FLOATING_BUTTON_MARGIN_MAX,
   FLOATING_BUTTON_MARGIN_MIN,
-  FLOATING_BUTTON_POSITIONS,
+  SETTINGS_VERSION,
+  migrateSettings,
 } from '../dist/types.js';
 
 const KB = 1024;
@@ -21,7 +24,7 @@ const KB = 1024;
 const strict = {
   smartFilter: true,
   minBytes: 500 * KB,
-  imageMinBytes: 100 * KB,
+  imageMinBytes: 30 * KB,
   captureImages: true,
   captureStreams: true,
 };
@@ -43,11 +46,15 @@ test('the floating button ships on, top right, 10px from the corner', () => {
   assert.equal(DEFAULT_SETTINGS.floatingButtonMargin, 10);
 });
 
-test('every corner the popup offers is one the content script accepts', () => {
-  // The <select> in popup.html and the whitelist in content.ts are written out
+test('every corner the panel offers is one the content script accepts', () => {
+  // The <select> in panel.html and the whitelist in content.ts are written out
   // separately - the content script cannot import, so it re-declares them.
   // A corner in one list and not the other silently does nothing.
-  const offered = FLOATING_BUTTON_POSITIONS.map((p) => p.value).sort();
+  const html = readFileSync(new URL('../panel.html', import.meta.url), 'utf8');
+  const select = html.slice(html.indexOf('id="set-fab-position"'), html.indexOf('</select>', html.indexOf('id="set-fab-position"')));
+  const offered = [...select.matchAll(/value="([a-z-]+)"/g)].map((m) => m[1]).sort();
+  const content = readFileSync(new URL('../src/content.ts', import.meta.url), 'utf8');
+  for (const corner of offered) assert.ok(content.includes(`'${corner}'`), `content.ts does not accept ${corner}`);
   assert.deepEqual(offered, ['bottom-left', 'bottom-right', 'top-left', 'top-right']);
   assert.ok(offered.includes(DEFAULT_SETTINGS.floatingButtonPosition));
 });
@@ -85,13 +92,51 @@ test('images of unknown size are rejected', () => {
   assert.equal(d.keep, false);
 });
 
-test('the image floor stacks on top of the global floor', () => {
-  const opts = { ...strict, minBytes: 50 * KB, imageMinBytes: 300 * KB };
-  assert.equal(sniffDecision('https://x.test/a.jpg', 'image/jpeg', 100 * KB, opts).keep, false);
-  assert.equal(sniffDecision('https://x.test/a.jpg', 'image/jpeg', 400 * KB, opts).keep, true);
-  // The stricter of the two wins, whichever way round they are set.
-  const flipped = { ...strict, minBytes: 300 * KB, imageMinBytes: 50 * KB };
+test('images have their own floor; the video floor does not apply to them', () => {
+  // v1 took the larger of the two floors, so the 500 KB video floor hid
+  // nearly every photo on the web.
+  const opts = { ...strict, minBytes: 500 * KB, imageMinBytes: 30 * KB };
+  assert.equal(sniffDecision('https://x.test/a.jpg', 'image/jpeg', 100 * KB, opts).keep, true);
+  assert.equal(sniffDecision('https://x.test/a.jpg', 'image/jpeg', 20 * KB, opts).keep, false);
+  // And a strict image floor does not touch videos.
+  const flipped = { ...strict, minBytes: 50 * KB, imageMinBytes: 300 * KB };
   assert.equal(sniffDecision('https://x.test/a.jpg', 'image/jpeg', 100 * KB, flipped).keep, false);
+  assert.equal(sniffDecision('https://x.test/a.mp4', 'video/mp4', 100 * KB, flipped).keep, true);
+});
+
+test('"Any size" keeps sized images but still drops unsized ones', () => {
+  const any = { ...strict, imageMinBytes: 0 };
+  assert.equal(sniffDecision('https://x.test/a.jpg', 'image/jpeg', 2 * KB, any).keep, true);
+  assert.equal(sniffDecision('https://x.test/a.jpg', 'image/jpeg', 0, any).keep, false);
+});
+
+// ---------------------------------------------------------------------------
+// Settings migration
+// ---------------------------------------------------------------------------
+
+test('fresh settings are the defaults, at the current version', () => {
+  const s = migrateSettings(undefined);
+  assert.equal(s.settingsVersion, SETTINGS_VERSION);
+  assert.equal(s.minImageBytes, DEFAULT_MIN_IMAGE_BYTES);
+  assert.equal(s.language, 'auto');
+  assert.equal(s.partialCleanupDays, 7);
+});
+
+test('v1 settings move to the new image floor and drop the free-form save path', () => {
+  // v1's 100 KB default was the old stacked floor; v2 lets the host enforce
+  // approved folders, so a v1 path typed by hand is not carried over.
+  const s = migrateSettings({ minImageBytes: 100 * KB, savePath: 'C:\Windows', captureImages: false });
+  assert.equal(s.minImageBytes, 30 * KB);
+  assert.equal(s.savePath, '');
+  assert.equal(s.captureImages, false, 'other choices survive');
+  assert.equal(s.settingsVersion, SETTINGS_VERSION);
+});
+
+test('a v2 choice is left alone', () => {
+  const s = migrateSettings({ settingsVersion: SETTINGS_VERSION, minImageBytes: 100 * KB, savePath: 'D:\Videos', language: 'th' });
+  assert.equal(s.minImageBytes, 100 * KB);
+  assert.equal(s.savePath, 'D:\Videos');
+  assert.equal(s.language, 'th');
 });
 
 test('the size floor never applies to streaming manifests', () => {

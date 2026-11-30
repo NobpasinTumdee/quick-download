@@ -32,6 +32,7 @@ interface PageMetaLocal {
 interface ScannedMediaLocal {
   tag: 'video' | 'audio' | 'image';
   src: string;
+  srcset?: string;
   poster?: string;
   thumbnail?: string;
   title?: string;
@@ -54,6 +55,8 @@ interface ScannedMediaLocal {
   /** Ignore sprites, spacers, tracking pixels and avatars. */
   const MIN_IMAGE_EDGE = 200;
   const MAX_ITEMS = 40;
+  /** Images have their own budget so a gallery cannot crowd out the videos. */
+  const MAX_IMAGES = 80;
 
   function absolute(url: string | null | undefined): string {
     if (!url) return '';
@@ -225,28 +228,100 @@ interface ScannedMediaLocal {
     });
   }
 
+  /**
+   * Images become list entries of their own (the service worker picks the
+   * largest srcset candidate, which is usually the full-size photo).
+   */
   function scanImages(out: ScannedMediaLocal[]): void {
     document.querySelectorAll('img').forEach((img) => {
-      if (out.length >= MAX_ITEMS) return;
+      if (out.length >= MAX_IMAGES) return;
       const src = img.currentSrc || img.src;
-      if (!src || src.startsWith('data:')) return;
+      if (!src || src.startsWith('data:') || src.startsWith('blob:')) return;
       // Use the intrinsic size, not the CSS size: a 4000px photo scaled to a
       // 100px thumbnail on the page is still worth downloading.
       const w = img.naturalWidth || img.width;
       const h = img.naturalHeight || img.height;
       if (w < MIN_IMAGE_EDGE && h < MIN_IMAGE_EDGE) return;
 
+      // A <picture> keeps its bigger candidates on <source> elements.
+      const sets = [img.getAttribute('srcset') ?? ''];
+      const picture = img.parentElement?.tagName === 'PICTURE' ? img.parentElement : null;
+      picture?.querySelectorAll('source[srcset]').forEach((s) => sets.push(s.getAttribute('srcset') ?? ''));
+      const srcset = sets.filter(Boolean).join(', ');
+
       out.push({
         tag: 'image',
         src: absolute(src),
-        // An image is its own thumbnail — no canvas, no data URL, no quota use.
+        srcset: srcset || undefined,
         thumbnail: absolute(src),
         title: titleFor(img),
         width: w,
         height: h,
       });
     });
+
+    // Sites that paint photos as CSS backgrounds. Only inline styles are read:
+    // computing every element's style would make the scan slow on big pages.
+    document.querySelectorAll<HTMLElement>('[style*="background-image"]').forEach((el) => {
+      if (out.length >= MAX_IMAGES) return;
+      const match = /url\(\s*(['"]?)(.*?)\1\s*\)/.exec(el.style.backgroundImage || '');
+      const raw = match?.[2];
+      if (!raw || raw.startsWith('data:')) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width < MIN_IMAGE_EDGE && rect.height < MIN_IMAGE_EDGE) return;
+      const src = absolute(raw);
+      out.push({
+        tag: 'image',
+        src,
+        thumbnail: src,
+        title: titleFor(el),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+      });
+    });
   }
+
+  // -------------------------------------------------------------------------
+  // Post links (feed -> permalink)
+  // -------------------------------------------------------------------------
+  //
+  // In a feed the page URL names no post. The post's own link is in the card
+  // around the video (the timestamp, the "..." menu). These collect the links
+  // of each ancestor level, nearest first, up to the card boundary; the
+  // service worker decides which one is the post (filters.resolvePermalink).
+
+  const MAX_LEVELS = 12;
+  const MAX_LINKS_PER_LEVEL = 40;
+
+  function linkLevels(start: Element | null): string[][] {
+    const levels: string[][] = [];
+    const seen = new Set<Element>();
+    let node: Element | null = start;
+    for (let depth = 0; node && depth < MAX_LEVELS; depth++, node = node.parentElement) {
+      const level: string[] = [];
+      if (node instanceof HTMLAnchorElement && node.href) level.push(node.href);
+      for (const a of Array.from(node.querySelectorAll<HTMLAnchorElement>('a[href]'))) {
+        if (level.length >= MAX_LINKS_PER_LEVEL) break;
+        if (seen.has(a)) continue;
+        seen.add(a);
+        level.push(a.href);
+      }
+      if (level.length) levels.push(level);
+      // A post card is the natural boundary: beyond it lie other posts.
+      if (node.matches('article, [role="article"]')) break;
+    }
+    return levels;
+  }
+
+  /** The element under the last right-click, for the context menu. */
+  let lastContextTarget: Element | null = null;
+  document.addEventListener(
+    'contextmenu',
+    (event) => {
+      lastContextTarget = event.target instanceof Element ? event.target : null;
+    },
+    { capture: true, passive: true },
+  );
 
   function scan(): {
     ok: boolean;
@@ -277,6 +352,12 @@ interface ScannedMediaLocal {
   }
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    // The context menu asks the clicked frame (by frameId) for the links
+    // around what was right-clicked.
+    if (message?.kind === 'qd-links') {
+      sendResponse({ links: lastContextTarget?.isConnected ? linkLevels(lastContextTarget) : [] });
+      return false;
+    }
     // Only the top frame answers a scan. The script now runs in every frame
     // (the floating button needs to), and a message sent to the tab reaches
     // all of them - so without this, whichever frame replied first would win
@@ -376,8 +457,10 @@ interface ScannedMediaLocal {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = FAB_CLASS;
-    button.title = 'Download with Quick Download';
-    button.setAttribute('aria-label', 'Download this video');
+    // Follows the browser language: the manual switch in Settings applies to
+    // the extension's own pages, which content scripts cannot load strings from.
+    button.title = chrome.i18n.getMessage('fabTitle') || 'Download with Quick Download';
+    button.setAttribute('aria-label', chrome.i18n.getMessage('fabAria') || 'Download this video');
 
     const mark = document.createElement('span');
     mark.className = 'qd-fab__mark';
@@ -557,6 +640,8 @@ interface ScannedMediaLocal {
         pageUrl: location.href,
         title: titleFor(video) || document.title,
         streamType: target.streamType,
+        // Only needed for a blob: video, where the post link decides.
+        links: target.streamType === 'site' ? linkLevels(video) : undefined,
       })) as { ok?: boolean; error?: string } | undefined;
 
       setState(response?.ok ? 'done' : 'fail');

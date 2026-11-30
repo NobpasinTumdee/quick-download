@@ -117,6 +117,9 @@ func run(stdin io.Reader, stdout io.Writer, args []string) int {
 	sess := &session{cfg: cfg, journal: jr, roots: roots, out: out, lastActivity: time.Now()}
 	mgr := downloader.NewManager(cfg, sess)
 	mgr.SetJournal(jr)
+	// The previous session's jobs: finished ones stay in the list, unfinished
+	// ones wait as "interrupted" until the user resumes or deletes them.
+	mgr.Adopt(jr.All(), maxHistory)
 	sess.mgr = mgr
 
 	ctx, cancel := context.WithCancel(context.Background())

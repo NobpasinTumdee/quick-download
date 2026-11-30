@@ -8,6 +8,7 @@ import (
 	"math/rand"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -322,4 +323,136 @@ func TestIdleHostExitsByItself(t *testing.T) {
 	if !strings.Contains(buf.String(), `"bye"`) {
 		t.Fatal("no bye event before the idle exit")
 	}
+}
+
+// seed writes journal records as an earlier session would have left them.
+func seed(t *testing.T, home string, recs ...downloader.JobRecord) {
+	t.Helper()
+	jr, err := journal.Open(filepath.Join(home, "jobs.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range recs {
+		jr.Save(r)
+	}
+	jr.Close()
+}
+
+func jobsOf(data map[string]any) map[string]map[string]any {
+	out := map[string]map[string]any{}
+	list, _ := data["jobs"].([]any)
+	for _, j := range list {
+		m := j.(map[string]any)
+		out[fmt.Sprint(m["id"])] = m
+	}
+	return out
+}
+
+func TestHistoryDeleteAndAutoClean(t *testing.T) {
+	home, root := setup(t)
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name string) string {
+		p := filepath.Join(root, name)
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	output := filepath.Join(root, "Reel [abc].f137.mp4")
+	partial := write("Reel [abc].f137.mp4.part")
+	ytdl := write("Reel [abc].f137.mp4.ytdl")
+	stale := write("Old [xyz].mp4.part")
+	finished := write("Done.mp4")
+
+	now := time.Now()
+	seed(t, home,
+		downloader.JobRecord{ID: "done", State: downloader.StateCompleted, Dir: root, FinalPath: finished,
+			Filename: "Done.mp4", Request: downloader.Request{URL: "https://cdn.example/Done.mp4", SavePath: root},
+			CreatedAt: now.Add(-time.Hour).UnixMilli()},
+		downloader.JobRecord{ID: "reel", State: downloader.StateDownloading, Dir: root, Engine: downloader.EngineYtDlp,
+			Outputs: []string{output}, Request: downloader.Request{URL: "https://www.instagram.com/reel/abc/", Kind: "site"},
+			CreatedAt: now.Add(-time.Hour).UnixMilli(), UpdatedAt: now.Add(-time.Hour).UnixMilli()},
+		downloader.JobRecord{ID: "old", State: downloader.StateInterrupted, Dir: root, Engine: downloader.EngineYtDlp,
+			Outputs: []string{filepath.Join(root, "Old [xyz].mp4")}, Request: downloader.Request{URL: "https://x/y.m3u8"},
+			CreatedAt: now.Add(-10 * 24 * time.Hour).UnixMilli(), UpdatedAt: now.Add(-9 * 24 * time.Hour).UnixMilli()},
+	)
+
+	c := startHost(t)
+	hello := c.mustOK("hello", map[string]any{"cleanupDays": 7})
+	if hello["cleaned"] != float64(1) {
+		t.Fatalf("cleaned = %v, want 1", hello["cleaned"])
+	}
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Fatal("auto-clean left the old job's partial file")
+	}
+	jobs := jobsOf(c.mustOK("list", nil))
+	if jobs["done"]["state"] != "completed" {
+		t.Fatalf("finished job missing from the next session: %v", jobs["done"])
+	}
+	if jobs["reel"]["state"] != "interrupted" || jobs["reel"]["resumeMode"] != "try" {
+		t.Fatalf("unfinished job not offered honestly: %v", jobs["reel"])
+	}
+	if _, ok := jobs["old"]; ok {
+		t.Fatal("auto-cleaned job still listed")
+	}
+
+	// Delete removes yt-dlp's partial files and never the finished download.
+	c.mustOK("discard", map[string]any{"jobId": "reel"})
+	for _, p := range []string{partial, ytdl} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Errorf("%s survived Delete", filepath.Base(p))
+		}
+	}
+	if _, err := os.Stat(finished); err != nil {
+		t.Fatal("Delete touched a finished file")
+	}
+	if _, ok := jobsOf(c.mustOK("list", nil))["reel"]; ok {
+		t.Fatal("deleted job still listed")
+	}
+
+	// The finished job can still be revealed and cleared.
+	c.mustOK("clear", nil)
+	if len(jobsOf(c.mustOK("list", nil))) != 0 {
+		t.Fatal("clear left finished jobs")
+	}
+	c.closePort()
+}
+
+func TestRetryUsesFreshCookiesAndChecksTheFolder(t *testing.T) {
+	home, root := setup(t)
+	var gotCookie atomic.Value
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotCookie.Store(r.Header.Get("Cookie"))
+		w.Header().Set("Content-Length", "5")
+		_, _ = w.Write([]byte("hello"))
+	}))
+	defer ts.Close()
+
+	outside := t.TempDir()
+	seed(t, home,
+		downloader.JobRecord{ID: "f1", State: downloader.StateFailed, Dir: root,
+			Request: downloader.Request{URL: ts.URL + "/a.txt", SavePath: root}, CreatedAt: 1},
+		downloader.JobRecord{ID: "f2", State: downloader.StateFailed, Dir: outside,
+			Request: downloader.Request{URL: ts.URL + "/b.txt", SavePath: outside}, CreatedAt: 2},
+	)
+	host, _ := url.Parse(ts.URL)
+	c := startHost(t)
+	data := c.mustOK("retry", map[string]any{"jobId": "f1", "cookies": []map[string]any{
+		{"domain": host.Hostname(), "hostOnly": true, "path": "/", "name": "sid", "value": "fresh"},
+	}})
+	id := fmt.Sprint(data["jobId"])
+	c.waitJob(id, func(j downloader.JobSnapshot) bool { return j.State == downloader.StateCompleted })
+	if gotCookie.Load() != "sid=fresh" {
+		t.Fatalf("retry sent cookie %q", gotCookie.Load())
+	}
+	if _, still := jobsOf(c.mustOK("list", nil))["f1"]; still {
+		t.Fatal("the failed attempt is still listed next to the retry")
+	}
+	// A folder that is no longer approved stays refused on retry.
+	if r := c.call("retry", map[string]any{"jobId": "f2"}); r["ok"] == true {
+		t.Fatal("retry wrote outside the approved folders")
+	}
+	c.closePort()
 }

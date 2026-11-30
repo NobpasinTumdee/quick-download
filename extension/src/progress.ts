@@ -1,7 +1,7 @@
 /**
  * Matching engine jobs to the items the UI is showing.
  *
- * The socket itself now lives in the service worker (see engineSocket.ts) - a
+ * The host connection lives in the service worker (see hostClient.ts) - a
  * popup is destroyed the moment it loses focus, which made it the wrong owner
  * for a connection that has to outlive it. What is left here is the pure part:
  * turning a snapshot into a lookup the popup can render from.
