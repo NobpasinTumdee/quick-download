@@ -16,7 +16,7 @@
 #define HostName "com.quickdownload.host"
 #define ExtensionId "kkdneijeaicbncecdhfjolkodalniecl"
 #ifndef AppVersion
-  #define AppVersion "2.0.0"
+  #define AppVersion "2.0.1"
 #endif
 #ifndef StageDir
   #define StageDir "..\build\stage"
@@ -44,7 +44,8 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayName={#AppName}
-UninstallDisplayIcon={app}\extension\icons\icon128.png
+SetupIconFile=QuickDownload.ico
+UninstallDisplayIcon={app}\QuickDownload.ico
 CloseApplications=no
 ShowLanguageDialog=auto
 SetupLogging=yes
@@ -68,6 +69,7 @@ Source: "{#StageDir}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversio
 Source: "{#StageDir}\help\*"; DestDir: "{app}\help"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#StageDir}\tools.lock.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\VERSION"; DestDir: "{app}"; Flags: ignoreversion
+Source: "QuickDownload.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
 ; The extension folder is replaced as a whole, so a file removed in this

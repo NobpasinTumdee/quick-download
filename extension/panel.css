@@ -23,9 +23,6 @@
   --text-3: #b8bec8;
   --placeholder: #69717d;
   --on-accent: #0f1620;
-  --logo-bg: #182131;
-  --logo-fg: #dbe8ff;
-  --logo-ring: rgba(138, 180, 255, 0.22);
   --field-focus-bg: #191d24;
   --checkbox-border: #3b424d;
   --focus-ring: rgba(138, 180, 255, 0.65);
@@ -82,9 +79,6 @@
   --bad: #d03445;
   --warn: #c2900c;
   --thumb-bg: #eef0f4;
-  --logo-bg: #e8effd;
-  --logo-fg: #1f4fa8;
-  --logo-ring: rgba(47, 111, 237, 0.25);
   --field-focus-bg: #ffffff;
   --checkbox-border: #c2c9d3;
   --focus-ring: rgba(47, 111, 237, 0.5);
@@ -127,9 +121,6 @@
   --bad: #d03445;
   --warn: #c2900c;
   --thumb-bg: #eef0f4;
-  --logo-bg: #e8effd;
-  --logo-fg: #1f4fa8;
-  --logo-ring: rgba(47, 111, 237, 0.25);
   --field-focus-bg: #ffffff;
   --checkbox-border: #c2c9d3;
   --focus-ring: rgba(47, 111, 237, 0.5);
@@ -210,16 +201,8 @@ header {
 .logo {
   width: 32px;
   height: 32px;
-  display: grid;
-  place-items: center;
   flex: none;
-  border: 1px solid var(--logo-ring);
-  border-radius: 10px;
-  color: var(--logo-fg);
-  background: var(--logo-bg);
-  font-size: 19px;
-  font-weight: 500;
-  line-height: 1;
+  object-fit: contain;
 }
 
 .engine {
