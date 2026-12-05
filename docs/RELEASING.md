@@ -31,21 +31,30 @@ never installed.
 
    ```
    set GOARCH=amd64
-   node release\build.mjs --version 2.1.1
+   node release\build.mjs --version <version>
    cd backend && go build -o ..\build\qd-sign.exe .\cmd\qd-sign && cd ..
-   build\qd-sign.exe sign -s %USERPROFILE%\.quickdownload-keys\minisign.key -m build\out\SHA256SUMS -t "quick-download 2.1.1"
+   build\qd-sign.exe sign -s %USERPROFILE%\.quickdownload-keys\minisign.key -m build\out\SHA256SUMS -t "quick-download <version>"
    build\qd-sign.exe verify -p release\minisign.pub -m build\out\SHA256SUMS
    ```
 
-4. Secret scan what will be pushed (no `.pem`, `minisign.key`, `cookies.txt`,
-   `host.log`, tokens; the key material itself must not appear in history or in
-   `build\out`).
-5. Push the branch, then the tag (`git tag -a v2.1.1 -m "Quick Download 2.1.1"`,
-   `git push origin v2.1.1`), and **right away** publish with the local files:
+4. Secret scan the full history and the release files (CI runs the same scan on
+   every push, job `secrets`):
 
    ```
-   gh release create v2.1.1 --verify-tag --latest --title "Quick Download 2.1.1" --notes-file notes.md ^
-     build\out\QuickDownload-Setup-2.1.1.exe build\out\qd-host-2.1.1.exe build\out\extension-2.1.1.zip ^
+   gitleaks git --config .gitleaks.toml --redact --log-opts="--all" .
+   gitleaks dir --config .gitleaks.toml --redact build\out
+   ```
+
+   No `.pem`, `minisign.key`, `cookies.txt`, `host.log` or token may appear; the
+   keys stay in `%USERPROFILE%\.quickdownload-keys` (readable only by your Windows
+   user) and nothing in the repository, CI, logs or releases refers to their
+   contents.
+5. Push the branch, then the tag (`git tag -a v<version> -m "Quick Download <version>"`,
+   `git push origin v<version>`), and **right away** publish with the local files:
+
+   ```
+   gh release create v<version> --verify-tag --latest --title "Quick Download <version>" --notes-file notes.md ^
+     build\out\QuickDownload-Setup-<version>.exe build\out\qd-host-<version>.exe build\out\extension-<version>.zip ^
      build\out\SHA256SUMS build\out\SHA256SUMS.minisig
    ```
 
@@ -54,7 +63,7 @@ never installed.
 6. Download the assets back and verify:
 
    ```
-   gh release download v2.1.1 -D %TEMP%\verify
+   gh release download v<version> -D %TEMP%\verify
    build\qd-sign.exe verify -p release\minisign.pub -m %TEMP%\verify\SHA256SUMS
    (then compare each file's SHA-256 with SHA256SUMS)
    ```
@@ -64,12 +73,12 @@ never installed.
 If the tag is pushed without publishing, `release.yml` creates a **draft** with
 unsigned artifacts built on GitHub. To release that build:
 
-1. `gh release download v2.1.1 -D %TEMP%\ci` and check every file against its
+1. `gh release download v<version> -D %TEMP%\ci` and check every file against its
    `SHA256SUMS` (`certutil -hashfile <file> SHA256`).
-2. Sign that `SHA256SUMS` locally with the trusted comment `quick-download 2.1.1`
+2. Sign that `SHA256SUMS` locally with the trusted comment `quick-download <version>`
    (step 3 above, with `-m %TEMP%\ci\SHA256SUMS`).
-3. `gh release upload v2.1.1 %TEMP%\ci\SHA256SUMS.minisig`, then publish the draft
-   (`gh release edit v2.1.1 --draft=false --latest`).
+3. `gh release upload v<version> %TEMP%\ci\SHA256SUMS.minisig`, then publish the draft
+   (`gh release edit v<version> --draft=false --latest`).
 
 A dry run without a tag: Actions → release → *Run workflow* builds the current
 commit and keeps the unsigned artifacts on the run for 14 days.

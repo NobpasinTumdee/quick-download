@@ -916,3 +916,94 @@ the scripts and workflows now pass a glob, which Node 22 (CI) understands.
 artifacts to a **draft** (never installed: hosts require `SHA256SUMS.minisig`), or
 leaves an already published release alone; *Run workflow* is a dry run that keeps the
 artifacts on the run. The local signing steps are in `docs/RELEASING.md`.
+
+## 2.2.0: smaller, clean uninstall, security audit (2026-12-05)
+
+### Size
+
+| | 2.1.1 | 2.2.0 |
+|---|---|---|
+| Installer | 71.1 MB | **25.8 MB** |
+| Installed (staged files) | 202.5 MB | **63.4 MB** |
+| of which ffmpeg + ffprobe | 154.7 MB (shared LGPL build, DLLs) | **15.5 MB** (minimal static LGPL) |
+| of which yt-dlp (onedir) | 39.5 MB | 39.5 MB |
+| of which qd-host | 7.7 MB | 7.8 MB |
+| After the first YouTube download | ≈ 300 MB (+ Deno 93.5 MB, caches outside our folder) | **162 MB** (Deno + caches inside `tools\`) |
+
+Decisions:
+
+- **ffmpeg**: our own minimal build (`release/ffmpeg-minimal.sh`, pre-release
+  `ffmpeg-9.1-minimal-r1` with the full source). It passes every use as a real job
+  (`ffmpeg_compat_test.go`): pairs H.264/AAC, VP9/Opus, AV1/Opus into MP4 and
+  VP8/Vorbis into MKV, the recorder (WebM VP8/VP9 + Opus, fragmented MP4), HLS plain
+  and AES-128 through yt-dlp, HLS read by ffmpeg itself, DASH merges, MP3 from AAC and
+  Opus. Two decoders are needed although nothing is re-encoded: VP9 (the MP4 muxer
+  reads the pixel format for `vpcC`) and H.264 (ffmpeg reading HLS needs the
+  dimensions).
+- **JS runtime**: yt-dlp supports Deno (recommended), Node ≥ 22, Bun (deprecated) and
+  QuickJS. QuickJS is 2 MB but runs the YouTube player code without a sandbox and
+  through temporary files; Deno runs it sandboxed with no file or network access.
+  Deno stays: lazy, pinned, hash-checked, only one official Windows build exists.
+- **yt-dlp**: onedir stays. The one-file build is 22.5 MB instead of 39.5 MB on disk
+  but unpacks ~30 MB into `%TEMP%\_MEI…` on every run (1.4 s instead of 0.3 s start,
+  and antivirus scanners inspect each unpacked copy). Nothing is trimmed from the
+  onedir: the updater replaces it as a whole.
+- qd-host is built with `-trimpath -ldflags "-s -w"` (already so); PNGs and the
+  `.ico` are recompressed losslessly; Inno Setup uses `lzma2/ultra64` (solid):
+  25.8 MB instead of 26.3 MB with `lzma2/max`.
+- Toolbar icon (16/32 px): the flame and the hat only (`extension/icons/src`).
+
+### Uninstall
+
+The uninstaller first runs `qd-host --uninstall-cleanup`: it stops the programs
+running from this installation's `bin\` and `tools\` (never another program with
+the same name, never the uninstaller itself) and deletes the partial files of the
+journal's unfinished jobs and the `.qd-parts` folders of journal-named folders, only
+in approved folders, never through a junction. Then the whole program/data folder
+goes (logs, journal, settings, staged updates, `qd-host.old.exe`, tools, Deno and
+the caches, leftover cookie files), the three browser registrations, the Apps entry,
+and our setup's own logs in `%TEMP%`. A final message (Thai/English) asks to remove
+the extension in `chrome://extensions`.
+
+Tested with a separate identity (`ISCC /DTestIdentity`): install, a YouTube download
+(Deno fetched, caches in `tools\cache`), a direct download and an HLS download
+interrupted, a host still running and downloading, silent uninstall. Left on disk:
+only the finished download; the before/after listing of `%LOCALAPPDATA%`,
+`%APPDATA%`, `%TEMP%`, the profile, `.cache`, the Start menu, the Desktop, the
+scheduled tasks and the HKCU NativeMessagingHosts/Uninstall/Run/Classes keys is
+identical, except Inno Setup's own `is-…-uninstall.tmp` (the running uninstaller's
+copy of itself, removed by Inno at its next run). Found and fixed on the way: the
+cleanup stopped the uninstaller itself (exit code 1, empty folder left), and Inno
+removes the folder only if it created it.
+
+Earlier versions wrote yt-dlp's cache to `%USERPROFILE%\.cache\yt-dlp` and Deno's to
+`%LOCALAPPDATA%\deno`. They are not deleted automatically (they may belong to the
+user's own yt-dlp or Deno); delete them by hand if nothing else uses them. Copies
+that updated themselves from ≤ 2.1.1 keep their old uninstaller (it asks about data
+and does not clean partial files) until the 2.2.0 setup is run once.
+
+### Security audit
+
+- Cookies: Go's HTTP client copied the Cookie header to every same-site redirect,
+  regardless of path, Secure and host-only. Each hop now gets exactly its own cookies.
+  Tests: cookie values never reach the journal, `host.log`, the private folder or
+  any message to the extension.
+- Logs: redacted (query strings, signed path segments, Cookie/Authorization headers,
+  token parameters) and rotated at 1 MiB; logs written by older versions are scrubbed
+  at start-up (a real 2.1.1 log held 94 lines with signed CDN tokens).
+- yt-dlp runs with `--ignore-config`, its cache and Deno's inside `tools\cache`;
+  Deno makes no update check and never prompts.
+- Network: only the download targets, GitHub (updates, the pinned Deno). Update
+  assets are accepted only from the repository's own release download URL; update
+  requests carry no cookies and a fixed User-Agent. No telemetry.
+- Native messaging: only our extension ID (other origins refused, tested); frames
+  over 16 MiB end the session; malformed frames get an error reply.
+- Debug capture export: no query strings, user names masked in sources and keys.
+- Repository: CI job `secrets` (gitleaks 8.30.1, pinned and hash-checked, full
+  history of every branch, `.gitleaks.toml`); `.gitignore` covers keys, cookie files,
+  logs and env files. Full-history scan: clean (four findings were public values,
+  allowlisted by value: minisign's own public key, the extension's public key, an RFC
+  6455 test vector).
+- Keys: `%USERPROFILE%\.quickdownload-keys` and both files carry only the user's
+  own full-control entry (inheritance off). The minisign key stays unencrypted, as
+  decided.

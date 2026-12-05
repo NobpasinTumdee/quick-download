@@ -54,8 +54,12 @@ minisign -Vm SHA256SUMS -p release\minisign.pub   # signature: key 739598E1FC868
 (Get-FileHash QuickDownload-Setup-<version>.exe).Hash   # compare with SHA256SUMS
 ```
 
-Uninstall from **Settings → Apps**. The uninstaller asks whether to keep your history
-and approved folders; downloaded files are never touched.
+Uninstall from **Settings → Apps**. It removes everything Quick Download put on the
+computer: the program folder with its logs, journal, settings, tools, Deno and caches,
+the partial files of unfinished downloads (only those its journal names, only in
+approved folders), and the browser registrations. **Files you downloaded are never
+touched.** The browser keeps the extension and its settings until you remove it in
+`chrome://extensions` (the uninstaller reminds you).
 
 ## Build a release
 
@@ -115,9 +119,18 @@ Everything the host keeps is in `%LOCALAPPDATA%\QuickDownload`:
 
 - `roots.json`: approved folders.
 - `jobs.jsonl`: the job journal. It never contains cookies.
-- `logs\host.log`: never contains cookie values; each job lists only cookie names
-  and domains.
-- `private\`: short-lived cookie files.
+- `logs\host.log` (+ `host.log.1`): at most 2 MiB. Never contains cookie values (each
+  job lists only cookie names and domains); URL query strings, signed path segments
+  and tokens are redacted.
+- `private\`: short-lived cookie files, readable only by you, deleted after each job
+  and at every start.
+- `tools\`: yt-dlp, ffmpeg, Deno (downloaded the first time YouTube needs it) and
+  their caches (`tools\cache`): nothing is written to `%USERPROFILE%\.cache` or
+  `%LOCALAPPDATA%\deno`.
+
+The host talks to the sites you download from and to GitHub (updates and the pinned
+Deno download), nothing else: no telemetry. CI scans every commit for secrets
+(gitleaks, `.gitleaks.toml`).
 
 ## Tests
 
