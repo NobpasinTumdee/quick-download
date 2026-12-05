@@ -34,6 +34,7 @@ import (
 	"github.com/quick-download/backend/internal/downloader"
 	"github.com/quick-download/backend/internal/journal"
 	"github.com/quick-download/backend/internal/jsruntime"
+	"github.com/quick-download/backend/internal/logsafe"
 	"github.com/quick-download/backend/internal/nativemsg"
 	"github.com/quick-download/backend/internal/procjob"
 	"github.com/quick-download/backend/internal/saveroots"
@@ -80,8 +81,9 @@ func run(stdin io.Reader, stdout io.Writer, args []string) int {
 		return 1
 	}
 	cfgLog := filepath.Join(base, "logs")
-	_ = os.MkdirAll(cfgLog, 0o755)
-	if f, err := os.OpenFile(filepath.Join(cfgLog, "host.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
+	_ = os.MkdirAll(cfgLog, 0o700)
+	// Redacted (no query strings, tokens or cookies) and rotated at 1 MiB.
+	if f, err := logsafe.Open(filepath.Join(cfgLog, "host.log"), logsafe.MaxSize); err == nil {
 		log.SetOutput(f)
 		defer f.Close()
 	} else {
@@ -112,6 +114,13 @@ func run(stdin io.Reader, stdout io.Writer, args []string) int {
 		return 1
 	}
 	defer lock.Close()
+	// Logs from before 2.2.0 (or an older host after a rollback) may hold
+	// signed URLs: redact them in place, now that no other host writes.
+	for _, f := range []string{"host.log", "host.log.1"} {
+		if err := logsafe.ScrubFile(filepath.Join(cfgLog, f)); err != nil {
+			log.Printf("cannot redact old log %s: %v", f, err)
+		}
+	}
 
 	roots, err := saveroots.Load(filepath.Join(base, "roots.json"), defaultRoot())
 	if err != nil {

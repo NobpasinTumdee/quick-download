@@ -46,3 +46,23 @@ jobs:
         # Downloads the pinned yt-dlp and FFmpeg and checks their SHA-256,
         # without building the installer.
         run: node release/build.mjs --no-installer
+
+  secrets:
+    # Fails the build if any commit on any branch (full history) holds a
+    # private key, the minisign secret key, a cookies.txt line, a token, ...
+    # Rules: gitleaks' defaults plus .gitleaks.toml. Pinned and hash-checked.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Secret scan (gitleaks, full history)
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          curl -fsSL -o gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tgz" | sha256sum -c -
+          tar -xzf gitleaks.tgz gitleaks
+          git fetch --no-tags origin '+refs/heads/*:refs/remotes/origin/*'
+          ./gitleaks git --config .gitleaks.toml --redact --no-banner --exit-code 1 --log-opts="--all" .

@@ -30,7 +30,20 @@ extension/dist/_metadata/
 Thumbs.db
 .DS_Store
 
-# private keys (extension .pem, minisign) live outside the repo
+# Secrets never belong in the repository (CI also scans every commit with
+# gitleaks, .gitleaks.toml). Private keys (extension .pem, minisign) live in
+# %USERPROFILE%\.quickdownload-keys; browser cookies only ever exist as a
+# short-lived file in the host's private folder.
 *.pem
 *.key
 minisign.key
+*.p12
+*.pfx
+*.keystore
+.env
+.env.*
+cookies*.txt
+*cookies*.txt
+*.cookies
+host.log*
+*.log.*

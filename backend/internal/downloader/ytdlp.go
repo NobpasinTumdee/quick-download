@@ -83,6 +83,7 @@ func (m *Manager) runYtDlp(ctx context.Context, job *Job, kind Kind) error {
 	// the frozen yt-dlp.exe ignores them, which is why the flag does the real
 	// work. (dedupEnv keeps the last value, so these override an inherited one.)
 	cmd.Env = append(os.Environ(), "PYTHONIOENCODING=utf-8", "PYTHONUTF8=1")
+	cmd.Env = append(cmd.Env, toolEnv(m.cfg)...)
 
 	// yt-dlp spawns ffmpeg as a child; put the whole thing in its own process
 	// group so cancelling kills the tree instead of orphaning the muxer.
@@ -667,6 +668,10 @@ func (m *Manager) ytDlpArgs(job *Job, tools config.Tools, cookieFile string) []s
 	}
 
 	args := []string{
+		// Only our options: no yt-dlp.conf from %APPDATA%, the user's home or
+		// next to the exe can add --exec, --cookies-from-browser, an output
+		// folder elsewhere, and so on.
+		"--ignore-config",
 		"--newline",     // one progress update per line instead of \r redraws
 		"--no-colors",   // no ANSI escapes to strip
 		"--no-playlist", // a page URL means "this video", not "all 400 of them"
@@ -710,6 +715,13 @@ func (m *Manager) ytDlpArgs(job *Job, tools config.Tools, cookieFile string) []s
 			"%(progress.fragment_index)s|%(progress.fragment_count)s",
 		"--progress-template",
 		"postprocess:" + postSentinel + "%(progress.status)s|%(progress.postprocessor)s",
+	}
+
+	// yt-dlp's cache (YouTube player data) stays in our folder.
+	if dir := m.cfg.CacheDir("yt-dlp"); dir != "" {
+		args = append(args, "--cache-dir", dir)
+	} else {
+		args = append(args, "--no-cache-dir")
 	}
 
 	// YouTube's player challenges need a JavaScript runtime (Deno).
@@ -1217,4 +1229,15 @@ func qualityArgs(quality string) []string {
 			"--merge-output-format", "mp4",
 		}
 	}
+}
+
+// toolEnv is the environment yt-dlp passes on to Deno: its cache in our
+// folder (not %LOCALAPPDATA%\deno), no update check (no request to
+// dl.deno.land) and never an interactive permission prompt.
+func toolEnv(cfg *config.Config) []string {
+	env := []string{"DENO_NO_UPDATE_CHECK=1", "DENO_NO_PROMPT=1"}
+	if dir := cfg.CacheDir("deno"); dir != "" {
+		env = append(env, "DENO_DIR="+dir)
+	}
+	return env
 }

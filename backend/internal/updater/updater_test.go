@@ -370,3 +370,21 @@ func TestEmbeddedKeyIsTheReleaseKey(t *testing.T) {
 		t.Fatal("backend/internal/updater/minisign.pub differs from release/minisign.pub")
 	}
 }
+
+// Assets are only ever fetched from the repository's own GitHub release address.
+func TestReleaseAssetsFromGitHubOnly(t *testing.T) {
+	var r release
+	_ = json.Unmarshal([]byte(`{"tag_name":"v9","assets":[
+		{"name":"SHA256SUMS","browser_download_url":"https://github.com/o/r/releases/download/v9/SHA256SUMS"},
+		{"name":"qd-host-9.exe","browser_download_url":"https://evil.example/qd-host-9.exe"},
+		{"name":"other","browser_download_url":"https://github.com/someone/else/releases/download/v9/x"}]}`), &r)
+	r = r.fromGitHubOnly("o/r")
+	if _, ok := r.asset("SHA256SUMS"); !ok {
+		t.Fatal("the repository's own asset was dropped")
+	}
+	for _, name := range []string{"qd-host-9.exe", "other"} {
+		if _, ok := r.asset(name); ok {
+			t.Errorf("%s from another host or repository was kept", name)
+		}
+	}
+}

@@ -60,6 +60,17 @@ func ForHost(base, downloadDir string) *Config {
 	return c
 }
 
+// CacheDir is where yt-dlp and the JavaScript runtime keep their caches:
+// inside our own folder (tools\cache), never in %USERPROFILE%\.cache or
+// %LOCALAPPDATA%\deno, so uninstalling removes them. Under tools\ because
+// every uninstaller since 2.0 deletes {app}\tools. "" = no cache.
+func (c *Config) CacheDir(tool string) string {
+	if c.ToolsDir == "" {
+		return ""
+	}
+	return filepath.Join(c.ToolsDir, "cache", tool)
+}
+
 // PrivateDirOrDefault is where cookie files are written.
 func (c *Config) PrivateDirOrDefault() string {
 	if c.PrivateDir != "" {

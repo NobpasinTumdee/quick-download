@@ -104,7 +104,7 @@ func New(stateDir, hostVersion, hostExe string) *Updater {
 		HostVersion:  hostVersion,
 		HostExe:      hostExe,
 		Repo:         "NobpasinTumdee/quick-download",
-		APIBase:      "https://api.github.com",
+		APIBase:      defaultAPIBase,
 		Client:       &http.Client{Timeout: 10 * time.Minute},
 		Key:          PublicKey(),
 		Logf:         func(string, ...any) {},
@@ -237,6 +237,23 @@ func (r release) asset(name string) (string, bool) {
 	return "", false
 }
 
+const defaultAPIBase = "https://api.github.com"
+
+// fromGitHubOnly keeps only assets served from the repository's own release
+// download address. The signature check already rejects tampered files; this
+// also guarantees the updater never contacts any other host.
+func (r release) fromGitHubOnly(repo string) release {
+	prefix := "https://github.com/" + repo + "/releases/download/"
+	kept := r.Assets[:0:0]
+	for _, a := range r.Assets {
+		if strings.HasPrefix(a.URL, prefix) {
+			kept = append(kept, a)
+		}
+	}
+	r.Assets = kept
+	return r
+}
+
 func (u *Updater) latest(ctx context.Context, repo string) (release, error) {
 	var r release
 	body, err := u.get(ctx, fmt.Sprintf("%s/repos/%s/releases/latest", strings.TrimRight(u.APIBase, "/"), repo), 1<<20)
@@ -245,6 +262,9 @@ func (u *Updater) latest(ctx context.Context, repo string) (release, error) {
 	}
 	if err := json.Unmarshal(body, &r); err != nil {
 		return r, fmt.Errorf("bad release data: %w", err)
+	}
+	if u.APIBase == defaultAPIBase {
+		r = r.fromGitHubOnly(repo)
 	}
 	if r.Tag == "" || r.Draft || r.Pre {
 		return r, errors.New("no published release")
@@ -612,6 +632,7 @@ func (u *Updater) applyHost() (string, error) {
 		return "", fmt.Errorf("new qd-host failed its self-test after install (%v); rolled back", err)
 	}
 	_ = os.WriteFile(filepath.Join(app, "VERSION"), []byte(ver+"\n"), 0o644)
+	SetInstalledVersion(app, ver)
 	_ = os.RemoveAll(stage)
 	u.update(func(s *State) {
 		s.HostStaged = ""
@@ -660,6 +681,7 @@ func (u *Updater) Rollback() error {
 	prev := u.Load().HostPrevious
 	if prev != "" {
 		_ = os.WriteFile(filepath.Join(app, "VERSION"), []byte(prev+"\n"), 0o644)
+		SetInstalledVersion(app, prev)
 	}
 	u.update(func(s *State) { s.HostApplied = ""; s.HostStaged = "" })
 	u.Logf("rolled back to the previous quick-download (%s)", prev)

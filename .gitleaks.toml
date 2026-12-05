@@ -1,0 +1,38 @@
+# Secret scanning (CI job "secrets", and locally: gitleaks git --config .gitleaks.toml).
+# The default rules (private keys, cloud and GitHub tokens, ...) plus the
+# secrets this project handles itself.
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "minisign-secret-key"
+description = 'minisign secret key (signs SHA256SUMS; must stay in the private keys folder outside the repo)'
+regex = '''untrusted comment: minisign (?:encrypted |unencrypted )?secret key\s*\r?\n\s*RW[A-Za-z0-9+/=]{20,}'''
+keywords = ["minisign"]
+
+[[rules]]
+id = "netscape-cookie-line"
+description = "A line of a Netscape cookies.txt (browser cookies must never be committed)"
+regex = '''(?m)^#?(?:HttpOnly_)?\.?[A-Za-z0-9.-]+\.[A-Za-z]{2,}\t(?:TRUE|FALSE)\t/[^\t]*\t(?:TRUE|FALSE)\t\d+\t[^\t\r\n]+\t[^\t\r\n]{8,}'''
+keywords = ["TRUE", "FALSE"]
+
+[[rules]]
+id = "cookie-header-value"
+description = "A real-looking Cookie header with session values"
+regex = '''(?i)\bcookie:\s*(?:[A-Za-z0-9_.-]+=[A-Za-z0-9%:_.-]{16,};\s*){2,}'''
+keywords = ["cookie"]
+
+# Public values that look like keys to the generic rule (checked by hand):
+#   - minisign's own release PUBLIC key (backend/internal/minisign/release_test.go);
+#   - the RFC 6455 WebSocket test vector "the sample nonce" (old v1 test);
+#   - extension manifests' "key": the PUBLIC half of the extension key, which
+#     fixes the extension ID. The private .pem never enters the repository.
+[[allowlists]]
+description = "Public keys and test vectors"
+targetRules = ["generic-api-key"]
+regexes = [
+  '''^RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3$''',
+  '''^dGhlIHNhbXBsZSBub25jZQ==$''',
+]
+paths = ['''(^|/)manifest\.json$''']

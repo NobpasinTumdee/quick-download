@@ -103,7 +103,7 @@ func NewManager(cfg *config.Config, sink EventSink) *Manager {
 		sink: sink,
 		// No client-level Timeout: a large file legitimately takes minutes.
 		// Cancellation is handled per request through the job context.
-		client: &http.Client{Transport: transport},
+		client: &http.Client{Transport: transport, CheckRedirect: cookiesPerHop},
 		jobs:   make(map[string]*Job),
 		queue:  make(chan *Job, 256),
 	}

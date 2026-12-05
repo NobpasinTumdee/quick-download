@@ -26,6 +26,8 @@ export type Shape = string | Shape[] | { [key: string]: Shape };
 
 export function shapeKey(key: string): string {
   if (/^\d{4,}$/.test(key)) return '<id>';
+  // A map keyed by user names, e-mail addresses or free text, not a field name.
+  if (/[@.\s]/.test(key) || /[^ -~]/.test(key)) return '<key>';
   if (/^[A-Za-z0-9_-]{20,}$/.test(key) && /\d/.test(key) && /[A-Za-z]/.test(key)) return '<id>';
   if (key.length > 80) return '<long-key>';
   return key;
@@ -100,13 +102,35 @@ export interface CaptureEntry {
   shape: Shape;
 }
 
-/** /api/v1/feed/reels_media/123/ -> /api/v1/feed/reels_media/<n>/ ; embedded paths lose usernames. */
+/** Page kinds that may stay in an "embedded:" source: they say what the page is, not whose. */
+const PAGE_KINDS = new Set(['reel', 'reels', 'p', 'tv', 'stories', 'watch', 'videos', 'video', 'share', 'groups', 'photo', 'photos', 'posts', 'permalink.php', 'story.php', 'status', 'explore', 'live', 'search']);
+/** API path segments followed by a user name. */
+const NAME_AFTER = new Set(['user', 'users', 'username', 'usernames', 'profile', 'profiles', 'u', 'people', 'friends', 'highlights']);
+
+/**
+ * /api/v1/feed/reels_media/123/ -> /api/v1/feed/reels_media/<n>/ ; no query or
+ * fragment; user names (after "user/", "profile/", ... or with "@" or ".") ->
+ * <name>; embedded pages keep only their kind ("embedded:/reel/…").
+ */
 export function maskSource(path: string): string {
-  if (path.startsWith('embedded:')) {
-    const p = path.slice('embedded:'.length).split('/').filter(Boolean);
-    return `embedded:/${p.length ? p[0] : ''}${p.length > 1 ? '/…' : ''}`;
+  const embedded = path.startsWith('embedded:');
+  const bare = (embedded ? path.slice('embedded:'.length) : path).replace(/[?#][\s\S]*$/, '');
+  if (embedded) {
+    const segs = bare.split('/').filter(Boolean);
+    if (!segs.length) return 'embedded:/';
+    const kind = segs.find((seg) => PAGE_KINDS.has(seg.toLowerCase()));
+    return `embedded:/${kind ?? '<page>'}/…`;
   }
-  return path.replace(/\d{3,}/g, '<n>').replace(/\/[A-Za-z0-9_-]{20,}(?=\/|$)/g, '/<id>');
+  const segs = bare.split('/');
+  return segs
+    .map((seg, i) => {
+      if (!seg) return seg;
+      if (i > 0 && NAME_AFTER.has(segs[i - 1].toLowerCase())) return '<name>';
+      if (/^[A-Za-z0-9_-]{20,}$/.test(seg)) return '<id>';
+      if (/[@]/.test(seg) || (/\./.test(seg) && !/\.(php|json|js)$/i.test(seg))) return '<name>';
+      return seg.replace(/\d{3,}/g, '<n>');
+    })
+    .join('/');
 }
 
 export const CAPTURE_KEY = 'adapterCapture';

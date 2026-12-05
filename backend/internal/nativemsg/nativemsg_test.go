@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"io"
 	"testing"
 )
@@ -95,5 +96,20 @@ func TestOversizedHeaderRejected(t *testing.T) {
 	r := NewReader(bytes.NewReader(h[:]))
 	if _, err := r.ReadRaw(); err == nil {
 		t.Fatal("expected an error for an oversized length header")
+	}
+}
+
+// A frame just over the limit is refused before its payload is read.
+func TestReadLimitFitsARecorderPiece(t *testing.T) {
+	piece := 4 << 20
+	if b64 := (piece + 2) / 3 * 4; b64+4096 > MaxReadSize {
+		t.Fatalf("a recorder piece (%d bytes as base64) no longer fits in %d", b64, MaxReadSize)
+	}
+	var h [4]byte
+	binary.LittleEndian.PutUint32(h[:], MaxReadSize+1)
+	// No payload follows: if the reader tried to read it, the error would be
+	// an unexpected EOF instead of ErrMessageTooLarge.
+	if _, err := NewReader(bytes.NewReader(h[:])).ReadRaw(); !errors.Is(err, ErrMessageTooLarge) {
+		t.Fatalf("got %v, want ErrMessageTooLarge", err)
 	}
 }

@@ -37,6 +37,7 @@ type client struct {
 	reply map[string]chan map[string]any
 	snaps chan []downloader.JobSnapshot
 	evts  chan map[string]any
+	raw   [][]byte // every frame the host sent, for leak checks
 }
 
 func startHost(t *testing.T) *client {
@@ -61,6 +62,9 @@ func startHost(t *testing.T) *client {
 			if err != nil {
 				return
 			}
+			c.mu.Lock()
+			c.raw = append(c.raw, append([]byte(nil), raw...))
+			c.mu.Unlock()
 			var m map[string]any
 			_ = json.Unmarshal(raw, &m)
 			switch m["type"] {

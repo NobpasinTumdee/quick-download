@@ -31,8 +31,9 @@ import (
 
 const (
 	// MaxReadSize guards against a corrupt/hostile length header allocating
-	// gigabytes. 64 MiB is far more than any control message we exchange.
-	MaxReadSize = 64 << 20
+	// memory. The largest real message is a recorder piece: 4 MiB of media,
+	// about 5.6 MB as base64 JSON. A bigger frame ends the session.
+	MaxReadSize = 16 << 20
 	// MaxWriteSize is Chrome's hard limit for host -> browser messages.
 	MaxWriteSize = 1 << 20
 )

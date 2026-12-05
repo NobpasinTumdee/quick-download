@@ -634,3 +634,36 @@ func TestBrowserHeadersOnlyForNonYouTube(t *testing.T) {
 		}
 	})
 }
+
+// yt-dlp reads no outside config and keeps its cache, and Deno its cache, in
+// our own tools folder; Deno never checks for updates.
+func TestYtDlpStaysInsideOurFolder(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.ToolsDir = filepath.Join(t.TempDir(), "tools")
+	mgr := NewManager(cfg, nil)
+	tools := config.Tools{
+		YtDlp:  config.Tool{Name: "yt-dlp", Path: filepath.Join(cfg.ToolsDir, "yt-dlp", "yt-dlp.exe"), Found: true},
+		Ffmpeg: config.Tool{Name: "ffmpeg", Path: filepath.Join(cfg.ToolsDir, "ffmpeg", "ffmpeg.exe"), Found: true},
+	}
+	job := &Job{ID: "c", URL: "https://www.youtube.com/watch?v=abc"}
+	args := mgr.ytDlpArgs(job, tools, "")
+	joined := strings.Join(args, "\x00")
+	if !strings.Contains(joined, "--ignore-config") {
+		t.Error("yt-dlp may load a config file from outside")
+	}
+	want := filepath.Join(cfg.ToolsDir, "cache", "yt-dlp")
+	if !strings.Contains(joined, "--cache-dir\x00"+want) {
+		t.Errorf("cache dir is not %s:\n%v", want, args)
+	}
+	env := strings.Join(toolEnv(cfg), "\n")
+	for _, w := range []string{"DENO_DIR=" + filepath.Join(cfg.ToolsDir, "cache", "deno"), "DENO_NO_UPDATE_CHECK=1"} {
+		if !strings.Contains(env, w) {
+			t.Errorf("missing %s in %s", w, env)
+		}
+	}
+
+	cfg.ToolsDir = ""
+	if !strings.Contains(strings.Join(mgr.ytDlpArgs(job, tools, ""), " "), "--no-cache-dir") {
+		t.Error("without our folder yt-dlp must not cache at all (it would use the profile .cache folder)")
+	}
+}

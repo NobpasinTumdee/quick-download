@@ -236,7 +236,16 @@ test('capture keeps structure only: no values, no URLs paths, no ids', () => {
 
 test('capture source masks ids and usernames; the store is bounded', () => {
   assert.equal(maskSource('/api/v1/feed/reels_media/123456/'), '/api/v1/feed/reels_media/<n>/');
-  assert.equal(maskSource('embedded:/story.person/reel/abc'), 'embedded:/story.person/…');
+  // No user name survives: not as a profile page, not in an API path, not in a query.
+  assert.equal(maskSource('embedded:/story.person/reel/abc'), 'embedded:/reel/…');
+  assert.equal(maskSource('embedded:/john_smith/'), 'embedded:/<page>/…');
+  assert.equal(maskSource('embedded:/reel/abc?igsh=x'), 'embedded:/reel/…');
+  assert.equal(maskSource('/api/v1/feed/user/john_smith/username/'), '/api/v1/feed/user/<name>/username/');
+  assert.equal(maskSource('/api/v1/users/web_profile_info/?username=john_smith'), '/api/v1/users/<name>/');
+  assert.equal(maskSource('/john.smith/videos/'), '/<name>/videos/');
+  assert.equal(maskSource('/api/graphql/'), '/api/graphql/');
+  // Keys that are user names, addresses or text are not field names.
+  assert.deepEqual(shapeOf({ 'john.smith': 1, 'a@b.example': 2, 'ชื่อ': 3, video_versions: [] }), { '<key>': 'num', video_versions: ['empty'] });
   let list = [];
   for (let i = 0; i < CAPTURE_MAX_ENTRIES + 5; i++) list = appendCapture(list, { site: 'x', source: '', at: '', found: 0, shape: 'str' });
   assert.equal(list.length, CAPTURE_MAX_ENTRIES);

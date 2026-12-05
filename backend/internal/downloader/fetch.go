@@ -2,6 +2,7 @@ package downloader
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -639,8 +640,30 @@ func (m *Manager) newRequestFor(ctx context.Context, method string, job *Job, ta
 		if h := cookiefile.HeaderFor(target, r.Cookies); h != "" {
 			req.Header.Set("Cookie", h)
 		}
+		// cookiesPerHop recomputes the header on every redirect.
+		req = req.WithContext(context.WithValue(req.Context(), jobCookiesKey{}, r.Cookies))
 	}
 	return req, nil
+}
+
+type jobCookiesKey struct{}
+
+// cookiesPerHop is the client's redirect policy. Go would copy the first
+// request's Cookie header to any redirect within the same domain, ignoring
+// each cookie's own domain (host-only), path and Secure flag. Instead every
+// hop gets exactly the cookies that belong to its own URL - none on another
+// site, and no Secure cookie over plain http.
+func cookiesPerHop(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	req.Header.Del("Cookie")
+	if cs, ok := req.Context().Value(jobCookiesKey{}).([]cookiefile.Cookie); ok {
+		if h := cookiefile.HeaderFor(req.URL.String(), cs); h != "" {
+			req.Header.Set("Cookie", h)
+		}
+	}
+	return nil
 }
 
 // drainAndClose lets the transport reuse the connection instead of dropping it.
