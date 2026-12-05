@@ -112,6 +112,22 @@ func (r *Roots) Remove(dir string) error {
 	return r.saveLocked()
 }
 
+// Contains reports whether dir, which must already exist, is inside an
+// approved folder, both as written and where it really is (junctions and
+// symlinks followed). Unlike Resolve it never creates anything; the
+// uninstaller uses it before deleting partial downloads.
+func (r *Roots) Contains(dir string) bool {
+	dir, err := normalise(dir)
+	if err != nil {
+		return false
+	}
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return false
+	}
+	return (r.covers(dir, true) || r.resolvedCovered(dir)) && r.covers(real, true)
+}
+
 // Resolve validates a requested download folder and returns it, created and
 // fully resolved. An empty request means the default root.
 func (r *Roots) Resolve(requested string) (string, error) {

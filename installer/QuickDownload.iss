@@ -4,16 +4,38 @@
 ;   bin\qd-host.exe            the Native Messaging host
 ;   extension\                 the unpacked extension (Load unpacked this folder)
 ;   tools\yt-dlp\              yt-dlp onedir (yt-dlp.exe + _internal\)
-;   tools\ffmpeg\              LGPL ffmpeg + ffprobe (shared DLLs)
+;   tools\ffmpeg\              LGPL ffmpeg + ffprobe (minimal static build)
 ;   licenses\                  every licence and notice
 ;   help\                      the Thai/English "load the extension" page
 ;
+; Uninstalling removes everything Quick Download put on the computer except
+; the files the user downloaded: the whole program/data folder (logs, journal,
+; settings, staged updates, previous host, tools, Deno and the tool caches),
+; the Native Messaging registrations and the uninstall entry. Partial
+; downloads of unfinished jobs are deleted by "qd-host --uninstall-cleanup"
+; (journal-named, approved folders only). Nothing is created elsewhere: no
+; Start menu entries, scheduled tasks, services or files in %TEMP%.
+;
+; ISCC /DTestIdentity builds the same installer under another name, folder,
+; AppId and host name, so the install/uninstall cycle can be tested on a
+; machine that has Quick Download installed without touching it.
 ; Installs to %LOCALAPPDATA%\QuickDownload, which is also where the host keeps
 ; its state (roots.json, jobs.jsonl, logs\, private\). Registers the host for
 ; Chrome, Edge and Brave under HKCU only.
 
-#define AppName "Quick Download"
-#define HostName "com.quickdownload.host"
+#ifdef TestIdentity
+  #define AppName "Quick Download (uninstall test)"
+  #define HostName "com.quickdownload.uninstalltest"
+  #define AppGuid "{{6E0B8F43-2C1D-4E47-9B7A-5A0D3C2F9E99}"
+  #define AppFolder "QuickDownloadUninstallTest"
+  #define OutputName "QuickDownload-UninstallTest"
+#else
+  #define AppName "Quick Download"
+  #define HostName "com.quickdownload.host"
+  #define AppGuid "{{6E0B8F43-2C1D-4E47-9B7A-5A0D3C2F9E11}"
+  #define AppFolder "QuickDownload"
+  #define OutputName "QuickDownload-Setup"
+#endif
 #define ExtensionId "kkdneijeaicbncecdhfjolkodalniecl"
 #ifndef AppVersion
   #define AppVersion "2.1.1"
@@ -26,20 +48,20 @@
 #endif
 
 [Setup]
-AppId={{6E0B8F43-2C1D-4E47-9B7A-5A0D3C2F9E11}
+AppId={#AppGuid}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher=Quick Download contributors
 AppPublisherURL=https://github.com/NobpasinTumdee/quick-download
-DefaultDirName={localappdata}\QuickDownload
+DefaultDirName={localappdata}\{#AppFolder}
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#OutDir}
-OutputBaseFilename=QuickDownload-Setup-{#AppVersion}
+OutputBaseFilename={#OutputName}-{#AppVersion}
 Compression=lzma2/ultra64
 LZMAUseSeparateProcess=yes
 LZMANumFastBytes=273
@@ -59,10 +81,8 @@ Name: "thai"; MessagesFile: "compiler:Languages\Thai.isl"
 [CustomMessages]
 english.OpenGuide=Open the guide: how to load the extension in your browser
 thai.OpenGuide=เปิดคู่มือ: วิธีโหลดส่วนขยายในเบราว์เซอร์
-english.RemoveData=Also remove your Quick Download history, approved folders and logs?%n%nFiles you downloaded are never removed.
-thai.RemoveData=ลบประวัติการดาวน์โหลด โฟลเดอร์ที่อนุมัติ และบันทึกของ Quick Download ด้วยหรือไม่?%n%nไฟล์ที่คุณดาวน์โหลดไว้จะไม่ถูกลบ
-english.RemoveExtension=Quick Download was removed. Also remove the extension from your browser: open chrome://extensions (or edge://extensions, brave://extensions) and click Remove on Quick Download.
-thai.RemoveExtension=ถอนการติดตั้ง Quick Download แล้ว กรุณาลบส่วนขยายออกจากเบราว์เซอร์ด้วย: เปิด chrome://extensions (หรือ edge://extensions, brave://extensions) แล้วกด Remove ที่ Quick Download
+english.RemoveExtension=Quick Download was removed from this computer, with its settings, history, logs and tools. The files you downloaded were kept.%n%nOne step is left: the browser keeps the extension and its data until you remove it yourself. Open chrome://extensions (or edge://extensions, brave://extensions) and click Remove on Quick Download.
+thai.RemoveExtension=ถอนการติดตั้ง Quick Download ออกจากเครื่องแล้ว รวมถึงการตั้งค่า ประวัติ บันทึก และเครื่องมือทั้งหมด ไฟล์ที่คุณดาวน์โหลดไว้ยังอยู่ครบ%n%nเหลืออีกหนึ่งขั้นตอน: เบราว์เซอร์จะเก็บส่วนขยายและข้อมูลของมันไว้จนกว่าคุณจะลบเอง เปิด chrome://extensions (หรือ edge://extensions, brave://extensions) แล้วกด Remove ที่ Quick Download
 
 [Files]
 Source: "{#StageDir}\bin\*"; DestDir: "{app}\bin"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -89,9 +109,6 @@ Root: HKCU; Subkey: "Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\{
 
 [Run]
 Filename: "{app}\help\index.html"; Description: "{cm:OpenGuide}"; Flags: postinstall shellexec nowait skipifsilent
-
-[UninstallRun]
-Filename: "{sys}\taskkill.exe"; Parameters: "/F /T /IM qd-host.exe"; Flags: runhidden; RunOnceId: "StopHost"
 
 [UninstallDelete]
 ; Everything the host created that is not user data.
@@ -129,14 +146,31 @@ begin
   SaveStringToFile(ExpandConstant('{app}\{#HostName}.json'), Json, False);
 end;
 
+{ Stops every program running from this installation's folder (qd-host and
+  the yt-dlp/ffmpeg/Deno it started), and nothing else: another installation
+  or another program with the same file name is left alone. }
+procedure StopProgramsIn(const Dir: String);
+var
+  Code: Integer;
+  Pattern: String;
+begin
+  { A prefix test, not -like: [ ] in a user name would be wildcards. }
+  Pattern := AddBackslash(Dir);
+  StringChangeEx(Pattern, '''', '''''', True);
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Get-Process | Where-Object { $_.Path -and ' +
+    '$_.Path.StartsWith(''' + Pattern + ''', [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force; ' +
+    'Start-Sleep -Milliseconds 500"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
 { A running host holds qd-host.exe open. It is started by the browser and
   exits when idle; stop it so the files can be replaced. Unfinished jobs are
   in the journal and can be resumed afterwards. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
-var
-  Code: Integer;
 begin
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM qd-host.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  if DirExists(ExpandConstant('{app}')) then
+    StopProgramsIn(ExpandConstant('{app}'));
   Result := '';
 end;
 
@@ -146,18 +180,38 @@ begin
     WriteHostManifest();
 end;
 
+procedure DeleteHostKey(const Browser: String);
+begin
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\' + Browser + '\NativeMessagingHosts\{#HostName}');
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  App: String;
+  App, Host: String;
+  Code: Integer;
 begin
+  App := ExpandConstant('{app}');
+  if CurUninstallStep = usUninstall then
+  begin
+    { Before any file goes: stop this installation's programs and delete the
+      partial files of unfinished jobs (the host knows them from its journal).
+      An older host without the option fails; then only stop the programs. }
+    Host := App + '\bin\qd-host.exe';
+    if not (FileExists(Host) and
+            Exec(Host, '--uninstall-cleanup', App, SW_HIDE, ewWaitUntilTerminated, Code) and
+            (Code = 0)) then
+      StopProgramsIn(App);
+  end;
   if CurUninstallStep = usPostUninstall then
   begin
-    App := ExpandConstant('{app}');
+    { Everything left in our own folder is ours: logs, journal, settings,
+      approved folders list, staged updates, the previous host, tools, Deno
+      and the tool caches. Downloads are never in it. }
+    DelTree(App, True, True, True);
+    DeleteHostKey('Google\Chrome');
+    DeleteHostKey('Microsoft\Edge');
+    DeleteHostKey('BraveSoftware\Brave-Browser');
     if not UninstallSilent() then
-    begin
-      if MsgBox(CustomMessage('RemoveData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-        DelTree(App, True, True, True);
       MsgBox(CustomMessage('RemoveExtension'), mbInformation, MB_OK);
-    end;
   end;
 end;

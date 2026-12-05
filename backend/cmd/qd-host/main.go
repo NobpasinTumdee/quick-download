@@ -62,8 +62,11 @@ const (
 func main() {
 	selfTestFlag := flag.Bool("self-test", false, "print the host and version as JSON and exit (used by the updater)")
 	rollbackFlag := flag.Bool("rollback", false, "restore the previous host and extension after an update")
+	cleanupFlag := flag.Bool("uninstall-cleanup", false, "used by the uninstaller: stop this installation's programs and delete unfinished jobs' partial files")
 	flag.Parse() // Chrome passes the caller origin and --parent-window=N
 	switch {
+	case *cleanupFlag:
+		os.Exit(uninstallCleanup())
 	case *selfTestFlag:
 		os.Exit(selfTest())
 	case *rollbackFlag:
