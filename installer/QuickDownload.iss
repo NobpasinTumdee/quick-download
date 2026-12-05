@@ -13,8 +13,8 @@
 ; settings, staged updates, previous host, tools, Deno and the tool caches),
 ; the Native Messaging registrations and the uninstall entry. Partial
 ; downloads of unfinished jobs are deleted by "qd-host --uninstall-cleanup"
-; (journal-named, approved folders only). Nothing is created elsewhere: no
-; Start menu entries, scheduled tasks, services or files in %TEMP%.
+; (journal-named, approved folders only), and our setup logs in %TEMP%.
+; Nothing else is created: no Start menu entries, scheduled tasks or services.
 ;
 ; ISCC /DTestIdentity builds the same installer under another name, folder,
 ; AppId and host name, so the install/uninstall cycle can be tested on a

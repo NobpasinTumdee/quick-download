@@ -47,7 +47,12 @@ test('a cached file with the right hash is accepted offline', async () => {
 test('the installer registers the host for Chrome, Edge and Brave under HKCU only', () => {
   const iss = fs.readFileSync(path.join(ROOT, 'installer', 'QuickDownload.iss'), 'utf8');
   assert.match(iss, /PrivilegesRequired=lowest/);
-  assert.match(iss, /DefaultDirName=\{localappdata\}\\QuickDownload/);
+  assert.match(iss, /DefaultDirName=\{localappdata\}\\\{#AppFolder\}/);
+  // The real identity (the test identity, /DTestIdentity, differs on purpose).
+  const real = iss.split('#else')[1].split('#endif')[0];
+  assert.match(real, /#define AppFolder "QuickDownload"/);
+  assert.match(real, /#define HostName "com\.quickdownload\.host"/);
+  assert.match(real, /#define AppGuid "\{\{6E0B8F43-2C1D-4E47-9B7A-5A0D3C2F9E11\}"/);
   for (const key of ['Google\\Chrome', 'Microsoft\\Edge', 'BraveSoftware\\Brave-Browser']) {
     assert.ok(iss.includes(`Root: HKCU; Subkey: "Software\\${key}\\NativeMessagingHosts\\{#HostName}"`), key);
   }
