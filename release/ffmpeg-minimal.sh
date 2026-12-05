@@ -9,7 +9,10 @@
 #     libmp3lame encoder (LAME is LGPL);
 #   - the VP9 decoder: not to transcode, but because MP4's vpcC box needs the
 #     pixel format, which ffmpeg only learns by decoding one frame (without it
-#     VP9 -> MP4 writes a broken track; AV1 and H.264 need no decoder);
+#     VP9 -> MP4 writes a broken track; AV1 needs no decoder);
+#   - the H.264 decoder, for the same reason when ffmpeg itself reads HLS
+#     (yt-dlp does for live streams): through the HLS demuxer the picture size
+#     is only known after decoding, and MP4 refuses "dimensions not set";
 #   - https through Windows' own TLS (schannel), so no OpenSSL/GnuTLS;
 #   - ffprobe, which yt-dlp uses to inspect files.
 # No --enable-gpl, no --enable-nonfree: the result is LGPL 2.1-or-later.
@@ -58,7 +61,7 @@ CONFIGURE=(
   --enable-muxer=mp4,mov,ipod,matroska,webm,mpegts,adts,mp3,flv,ogg,opus,flac,wav,null
   --enable-parser=h264,hevc,av1,vp8,vp9,aac,aac_latm,mpegaudio,opus,vorbis,flac,ac3
   --enable-bsf=aac_adtstoasc,h264_mp4toannexb,hevc_mp4toannexb,extract_extradata,vp9_superframe,av1_frame_split,null
-  --enable-decoder=aac,aac_latm,mp3,mp3float,opus,vorbis,flac,pcm_s16le,ac3,eac3,vp9
+  --enable-decoder=aac,aac_latm,mp3,mp3float,opus,vorbis,flac,pcm_s16le,ac3,eac3,vp9,h264
   --enable-encoder=libmp3lame,pcm_s16le
   --enable-filter=aresample,aformat,anull,null,format,copy,acopy
   --enable-swresample
