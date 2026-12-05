@@ -910,3 +910,9 @@ into the new version. It now retries for ~3 s and otherwise fails the job with a
 message, never splicing (`TestLockedStalePartFailsInsteadOfSplicing`,
 `TestBrieflyLockedStalePartIsRetried`). (5) `node --test <folder>` needs Node 24+;
 the scripts and workflows now pass a glob, which Node 22 (CI) understands.
+
+**2026-12-05, signing stays local:** the minisign key will not go to GitHub.
+`release.yml` no longer signs: a tag push tests, builds and attaches the unsigned
+artifacts to a **draft** (never installed: hosts require `SHA256SUMS.minisig`), or
+leaves an already published release alone; *Run workflow* is a dry run that keeps the
+artifacts on the run. The local signing steps are in `docs/RELEASING.md`.

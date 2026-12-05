@@ -1,15 +1,21 @@
 name: release
 
-# Builds and signs a release when a v* tag is pushed. The release is created
-# as a DRAFT: a person reviews it and clicks Publish. Installed hosts only
-# see published releases.
+# A v* tag push tests and builds the release, then attaches the UNSIGNED
+# artifacts to a DRAFT release. Signing stays on the maintainer's machine:
+# the minisign key never goes to GitHub (docs/RELEASING.md). Installed hosts
+# only see published releases, and only with a valid SHA256SUMS.minisig, so a
+# draft without a signature can never be installed by the updater.
 #
-# Secret QD_MINISIGN_KEY: the content of the minisign secret key file
-# (kept outside the repository; see docs/RELEASING.md).
+# If the release for the tag already exists (built, signed and published
+# locally), the workflow leaves it alone and succeeds.
+#
+# Run it by hand (Actions -> release -> Run workflow) for a dry run: it builds
+# from the current commit and keeps the artifacts on the run, no release.
 
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -31,13 +37,17 @@ jobs:
           cache: npm
           cache-dependency-path: extension/package-lock.json
 
-      - name: Version from tag
+      - name: Version
         id: v
         shell: bash
         run: |
-          v="${GITHUB_REF_NAME#v}"
           m=$(node -p "require('./extension/manifest.json').version")
-          if [ "$v" != "$m" ]; then echo "tag $v does not match manifest.json $m"; exit 1; fi
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            v="${GITHUB_REF_NAME#v}"
+            if [ "$v" != "$m" ]; then echo "tag $v does not match manifest.json $m"; exit 1; fi
+          else
+            v="$m"
+          fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
       - name: Test
@@ -50,28 +60,30 @@ jobs:
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
 
-      - name: Build
+      - name: Build (unsigned)
         run: node release/build.mjs --version ${{ steps.v.outputs.version }}
 
-      - name: Sign SHA256SUMS
-        shell: bash
-        env:
-          QD_MINISIGN_KEY: ${{ secrets.QD_MINISIGN_KEY }}
-        run: |
-          test -n "$QD_MINISIGN_KEY" || { echo "secret QD_MINISIGN_KEY is not set"; exit 1; }
-          (cd backend && go build -o ../build/qd-sign.exe ./cmd/qd-sign)
-          ./build/qd-sign.exe sign -m build/out/SHA256SUMS -t "quick-download ${{ steps.v.outputs.version }}"
-          ./build/qd-sign.exe verify -p release/minisign.pub -m build/out/SHA256SUMS
+      - name: Keep the artifacts on the run
+        uses: actions/upload-artifact@v4
+        with:
+          name: quick-download-${{ steps.v.outputs.version }}-unsigned
+          path: build/out/
+          retention-days: 14
 
-      - name: Create draft release
+      - name: Draft release with the unsigned artifacts
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           v=${{ steps.v.outputs.version }}
+          if gh release view "v$v" > /dev/null 2>&1; then
+            echo "::notice::Release v$v already exists (signed and published locally); leaving it alone."
+            exit 0
+          fi
           gh release create "v$v" --draft --title "Quick Download $v" --generate-notes \
             build/out/QuickDownload-Setup-$v.exe \
             build/out/qd-host-$v.exe \
             build/out/extension-$v.zip \
-            build/out/SHA256SUMS \
-            build/out/SHA256SUMS.minisig
+            build/out/SHA256SUMS
+          echo "::notice::Draft v$v created WITHOUT a signature. Sign SHA256SUMS locally and upload SHA256SUMS.minisig before publishing (docs/RELEASING.md)."

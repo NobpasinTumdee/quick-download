@@ -9,28 +9,70 @@
 | extension key | `%USERPROFILE%\.quickdownload-keys\quick-download-extension.pem` | Its public half is the `"key"` in `manifest.json`, which fixes the extension ID `kkdneijeaicbncecdhfjolkodalniecl`. |
 
 The secret key file is unencrypted; the folder is readable only by your account.
-For GitHub Actions, store the **content** of `minisign.key` as the repository secret
-`QD_MINISIGN_KEY`.
+**Signing is local only: the key never goes to GitHub** (no repository secret).
 
-## Steps
+## Why the signature matters
 
-1. Bump `"version"` in `extension/manifest.json` (the host version comes from it too).
-2. Commit, then tag: `git tag v2.0.1`.
-3. Push the tag. `release.yml` tests, builds, signs and creates a **draft** release.
-4. Check the draft, then publish it. Installed hosts pick it up within a day, or with
-   *Check now*.
+Installed hosts look only at the **latest published** release. They download
+`SHA256SUMS` and `SHA256SUMS.minisig`, check the signature against the built-in
+public key, require the trusted comment to be exactly `quick-download <version>`
+(so an old signature cannot be replayed onto a new version), and then check each
+file's SHA-256. A release without `SHA256SUMS.minisig` (such as the CI draft) is
+never installed.
 
-Locally, the same thing:
+## Steps (local build, local signing: the normal way)
 
-```
-node release/build.mjs --version 2.0.1
-go build -o build/qd-sign.exe ./backend/cmd/qd-sign   (from backend/: -o ../build/qd-sign.exe ./cmd/qd-sign)
-build\qd-sign.exe sign -s %USERPROFILE%\.quickdownload-keys\minisign.key -m build\out\SHA256SUMS -t "quick-download 2.0.1"
-build\qd-sign.exe verify -p release\minisign.pub -m build\out\SHA256SUMS
-```
+1. Bump the version in `extension/manifest.json`, `extension/package.json`
+   (+ `package-lock.json`), `installer/QuickDownload.iss` (`AppVersion`) and
+   `backend/internal/config/config.go`. Commit.
+2. Run the tests (`go vet ./... && go test ./...` with `GOARCH=amd64`, `npm test`,
+   `node --test "release/*.test.mjs"`).
+3. Build and sign:
 
-The trusted comment **must** be `quick-download <version>`: hosts refuse a
-`SHA256SUMS` signed for a different version.
+   ```
+   set GOARCH=amd64
+   node release\build.mjs --version 2.1.1
+   cd backend && go build -o ..\build\qd-sign.exe .\cmd\qd-sign && cd ..
+   build\qd-sign.exe sign -s %USERPROFILE%\.quickdownload-keys\minisign.key -m build\out\SHA256SUMS -t "quick-download 2.1.1"
+   build\qd-sign.exe verify -p release\minisign.pub -m build\out\SHA256SUMS
+   ```
+
+4. Secret scan what will be pushed (no `.pem`, `minisign.key`, `cookies.txt`,
+   `host.log`, tokens; the key material itself must not appear in history or in
+   `build\out`).
+5. Push the branch, then the tag (`git tag -a v2.1.1 -m "Quick Download 2.1.1"`,
+   `git push origin v2.1.1`), and **right away** publish with the local files:
+
+   ```
+   gh release create v2.1.1 --verify-tag --latest --title "Quick Download 2.1.1" --notes-file notes.md ^
+     build\out\QuickDownload-Setup-2.1.1.exe build\out\qd-host-2.1.1.exe build\out\extension-2.1.1.zip ^
+     build\out\SHA256SUMS build\out\SHA256SUMS.minisig
+   ```
+
+   The tag also starts `release.yml`; it needs several minutes to test and build,
+   finds the release already there, and leaves it alone (a notice, not a failure).
+6. Download the assets back and verify:
+
+   ```
+   gh release download v2.1.1 -D %TEMP%\verify
+   build\qd-sign.exe verify -p release\minisign.pub -m %TEMP%\verify\SHA256SUMS
+   (then compare each file's SHA-256 with SHA256SUMS)
+   ```
+
+## Alternative: sign a CI build
+
+If the tag is pushed without publishing, `release.yml` creates a **draft** with
+unsigned artifacts built on GitHub. To release that build:
+
+1. `gh release download v2.1.1 -D %TEMP%\ci` and check every file against its
+   `SHA256SUMS` (`certutil -hashfile <file> SHA256`).
+2. Sign that `SHA256SUMS` locally with the trusted comment `quick-download 2.1.1`
+   (step 3 above, with `-m %TEMP%\ci\SHA256SUMS`).
+3. `gh release upload v2.1.1 %TEMP%\ci\SHA256SUMS.minisig`, then publish the draft
+   (`gh release edit v2.1.1 --draft=false --latest`).
+
+A dry run without a tag: Actions → release → *Run workflow* builds the current
+commit and keeps the unsigned artifacts on the run for 14 days.
 
 ## Rolling back
 
