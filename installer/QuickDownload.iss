@@ -155,7 +155,7 @@ var
   Pattern: String;
 begin
   { A prefix test, not -like: [ ] in a user name would be wildcards. Only
-    bin\ and tools\: the uninstaller itself runs from {app}\unins000.exe. }
+    bin\ and tools\: the uninstaller itself runs from the app folder. }
   Pattern := AddBackslash(Dir);
   StringChangeEx(Pattern, '''', '''''', True);
   Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
