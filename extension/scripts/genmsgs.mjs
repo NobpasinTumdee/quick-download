@@ -191,6 +191,18 @@ const M = {
   updateLastCheck: ['last checked $1', 'ตรวจสอบล่าสุด $1'],
   updateDevCopy: ['development copy: only yt-dlp in the install folder is updated', 'สำเนาสำหรับพัฒนา: อัปเดตเฉพาะ yt-dlp ในโฟลเดอร์ที่ติดตั้ง'],
   updateError: ['Last problem: $1', 'ปัญหาล่าสุด: $1'],
+  layoutTitle: ['Layout', 'รูปแบบการแสดงผล'],
+  layoutCards: ['Cards', 'การ์ด'],
+  layoutGrid: ['Grid', 'ตาราง'],
+  openPreview: ['Open full-size preview', 'เปิดภาพตัวอย่างขนาดเต็ม'],
+  lbClose: ['Close (Esc)', 'ปิด (Esc)'],
+  lbPrev: ['Previous (←)', 'ก่อนหน้า (←)'],
+  lbNext: ['Next (→)', 'ถัดไป (→)'],
+  lbOpenPage: ['Open source page', 'เปิดหน้าต้นทาง'],
+  lbCount: ['$1 of $2', '$1 จาก $2'],
+  lbNoPlayback: ["This video can't play here (a stream, separate video and audio, or a site page). Download saves the full video.", 'วิดีโอนี้เล่นในหน้านี้ไม่ได้ (เป็นสตรีม ภาพกับเสียงแยกกัน หรือเป็นหน้าเว็บไซต์) กดดาวน์โหลดเพื่อบันทึกวิดีโอฉบับเต็ม'],
+  lbCannotPlay: ["The site doesn't allow playing this video outside its own page, so the poster is shown instead.", 'เว็บไซต์ไม่อนุญาตให้เล่นวิดีโอนี้นอกหน้าของเว็บไซต์ จึงแสดงภาพปกแทน'],
+  previewUnavailable: ['No preview: the site blocks it outside its own page, or the link has expired. Download may still work.', 'ไม่มีภาพตัวอย่าง: เว็บไซต์บล็อกการแสดงนอกหน้าของเว็บไซต์ หรือลิงก์หมดอายุแล้ว แต่อาจยังดาวน์โหลดได้'],
 };
 const descriptions = { appName: 'Extension name; keep in English.' };
 for (const [lang, idx] of [['en', 0], ['th', 1]]) {

@@ -563,5 +563,41 @@
   },
   "updateError": {
     "message": "Last problem: $1"
+  },
+  "layoutTitle": {
+    "message": "Layout"
+  },
+  "layoutCards": {
+    "message": "Cards"
+  },
+  "layoutGrid": {
+    "message": "Grid"
+  },
+  "openPreview": {
+    "message": "Open full-size preview"
+  },
+  "lbClose": {
+    "message": "Close (Esc)"
+  },
+  "lbPrev": {
+    "message": "Previous (←)"
+  },
+  "lbNext": {
+    "message": "Next (→)"
+  },
+  "lbOpenPage": {
+    "message": "Open source page"
+  },
+  "lbCount": {
+    "message": "$1 of $2"
+  },
+  "lbNoPlayback": {
+    "message": "This video can't play here (a stream, separate video and audio, or a site page). Download saves the full video."
+  },
+  "lbCannotPlay": {
+    "message": "The site doesn't allow playing this video outside its own page, so the poster is shown instead."
+  },
+  "previewUnavailable": {
+    "message": "No preview: the site blocks it outside its own page, or the link has expired. Download may still work."
   }
 }

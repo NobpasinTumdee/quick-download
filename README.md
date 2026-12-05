@@ -14,6 +14,10 @@ and `ffmpeg`.
   when the job ends.
 - **Downloads resume after a browser restart**, with an honest note about what
   Resume will do.
+- **Full-size previews in the Detected view**: hover an item for a larger preview,
+  click it for a lightbox (← → to browse, Esc to close), and switch between Cards
+  and a Grid of tiles. Direct MP4/WebM videos play muted on hover. Previews never
+  send your cookies.
 - **Updates itself**: yt-dlp daily (checked against its SHA2-256SUMS), and
   Quick Download from signed GitHub releases (minisign), installed only when nothing
   is downloading, with rollback. See `docs/RELEASING.md`.
@@ -28,15 +32,27 @@ media is reported, never circumvented.
 
 ## Install
 
-1. Run `QuickDownload-Setup-<version>.exe`. It needs no admin rights and installs to
-   `%LOCALAPPDATA%\QuickDownload`, with yt-dlp and an LGPL ffmpeg included.
-2. The setup guide opens (Thai/English). Load
-   `%LOCALAPPDATA%\QuickDownload\extension` with **Load unpacked** in
-   `chrome://extensions` (Developer mode).
+1. Download `QuickDownload-Setup-<version>.exe` from the
+   [latest release](https://github.com/NobpasinTumdee/quick-download/releases/latest).
+2. Run it. It needs no admin rights and installs to `%LOCALAPPDATA%\QuickDownload`,
+   with yt-dlp and an LGPL ffmpeg included.
+3. The setup guide opens (Thai/English). In `chrome://extensions` (or
+   `edge://extensions`, `brave://extensions`) switch on **Developer mode**, choose
+   **Load unpacked** and select `%LOCALAPPDATA%\QuickDownload\extension`.
+4. Pin Quick Download from the puzzle-piece menu. The popup chip should read
+   "v2 engine (qd-host …)".
+
+Later versions install themselves: the host checks GitHub Releases daily, verifies
+the minisign signature, swaps files only when nothing is downloading, and the
+extension reloads into the new version.
 
 Windows SmartScreen may warn that the installer is unrecognised: it is not
-Authenticode-signed. Choose **More info → Run anyway**, or check its SHA-256 against
-`SHA256SUMS` (signed with minisign) on the release page first.
+Authenticode-signed. Choose **More info → Run anyway**, or check it first:
+
+```powershell
+minisign -Vm SHA256SUMS -p release\minisign.pub   # signature: key 739598E1FC8683C6
+(Get-FileHash QuickDownload-Setup-<version>.exe).Hash   # compare with SHA256SUMS
+```
 
 Uninstall from **Settings → Apps**. The uninstaller asks whether to keep your history
 and approved folders; downloaded files are never touched.

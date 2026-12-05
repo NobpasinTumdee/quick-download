@@ -28,6 +28,8 @@ import {
   totals,
   type JobAction,
 } from './jobView.js';
+import { normaliseLayout, isMotion, loadWithFallback, tileSources, type Layout } from './preview.js';
+import { createHoverPreview, createLightbox } from './previewUi.js';
 import { normaliseUrl, toProgressMap, type ProgressMap } from './progress.js';
 import {
   AUTO_CLEANUP_DELAY_MS,
@@ -143,9 +145,64 @@ function qualityOptions(select: HTMLSelectElement, value: Quality): void {
   select.value = value;
 }
 
+// ------------------------------------------- previews, lightbox and layout
+
+const hover = createHoverPreview($('hover-preview'), { clock });
+
+/** Starts a download for an item; remembers the job so its progress matches at once. */
+async function requestDownload(item: MediaItem, quality?: Quality): Promise<HostReply<{ jobId?: string }> | undefined> {
+  const res = await ask<HostReply<{ jobId?: string }>>({ kind: 'download', item, quality });
+  if (res?.ok && res.data?.jobId) startedJobs.set(item.id, res.data.jobId);
+  return res;
+}
+
+const lightbox = createLightbox($<HTMLDialogElement>('lightbox'), {
+  t,
+  bytes,
+  clock,
+  download: async (item) => {
+    const res = await requestDownload(item, item.kind === 'stream' ? (settings?.defaultQuality ?? 'best') : undefined);
+    return { ok: !!res?.ok, error: res && !res.ok ? errorText(res, t) : res ? undefined : t('errHostMissing') };
+  },
+  openPage: (url) => void chrome.tabs.create({ url }),
+  onToggle: (open) => {
+    hover.suspend(open);
+    document.documentElement.classList.toggle('lightbox-open', open);
+  },
+});
+
+let layout: Layout = 'cards';
+
+function applyLayout(next: Layout): void {
+  layout = next;
+  $('list').classList.toggle('grid', next === 'grid');
+  document.querySelectorAll<HTMLButtonElement>('[data-layout]').forEach((btn) => {
+    const on = btn.dataset.layout === next;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', String(on));
+  });
+}
+
+document.querySelectorAll<HTMLButtonElement>('[data-layout]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const next = normaliseLayout(btn.dataset.layout);
+    if (next === layout) return;
+    hover.hide();
+    applyLayout(next);
+    void save({ detectedLayout: next });
+  });
+});
+
+/** The small type badge on a grid tile. */
+function kindLabel(item: MediaItem): string {
+  if (item.streamType === 'pair') return t('badgePair');
+  return t(`kind_${item.kind === 'stream' ? 'video' : item.kind}`);
+}
+
 function renderItems(): void {
   const list = $<HTMLUListElement>('list');
   const tpl = $<HTMLTemplateElement>('item-tpl');
+  hover.hide();
   list.replaceChildren();
   $('empty').hidden = items.length > 0;
 
@@ -157,13 +214,23 @@ function renderItems(): void {
     const thumbBox = q<HTMLDivElement>('.thumb');
     const img = q<HTMLImageElement>('[data-thumb]');
     q<HTMLSpanElement>('[data-fallback]').textContent = ICONS[item.kind] ?? ICONS.other;
-    if (item.thumbnail) {
-      // Reveal the <img> only once it decodes: a dead poster URL would leave
-      // a broken-image glyph behind.
-      img.addEventListener('load', () => thumbBox.classList.add('has-image'), { once: true });
-      img.addEventListener('error', () => img.removeAttribute('src'), { once: true });
-      img.src = item.thumbnail;
-    }
+    // Reveal the <img> only once it decodes (a dead URL would leave a
+    // broken-image glyph); a failing thumbnail falls back to the image itself.
+    img.alt = item.filename;
+    loadWithFallback(img, tileSources(item), (src) => thumbBox.classList.toggle('has-image', !!src));
+    q<HTMLSpanElement>('[data-kind]').textContent = kindLabel(item);
+    q<HTMLSpanElement>('[data-tile-play]').hidden = !isMotion(item);
+    hover.attach(thumbBox, item);
+    const openLightbox = (): void => {
+      hover.hide();
+      lightbox.open(items, item.id);
+    };
+    thumbBox.addEventListener('click', openLightbox);
+    thumbBox.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      openLightbox();
+    });
 
     const badge = q<HTMLSpanElement>('[data-badge]');
     if (item.streamType !== 'direct') {
@@ -200,13 +267,8 @@ function renderItems(): void {
     btn.addEventListener('click', async () => {
       btn.disabled = true;
       btn.textContent = '…';
-      const res = await ask<HostReply<{ jobId?: string }>>({
-        kind: 'download',
-        item,
-        quality: quality.hidden ? undefined : (quality.value as Quality),
-      });
+      const res = await requestDownload(item, quality.hidden ? undefined : (quality.value as Quality));
       if (res?.ok) {
-        if (res.data?.jobId) startedJobs.set(item.id, res.data.jobId);
         btn.textContent = t('btnQueued');
       } else {
         btn.textContent = t('btnFailed');
@@ -617,6 +679,7 @@ function fillSettings(s: Settings): void {
   $<HTMLInputElement>('set-adapters').checked = s.siteAdapters !== false;
   $<HTMLInputElement>('set-adapter-capture').checked = s.adapterDebugCapture === true;
   $<HTMLInputElement>('set-autoupdate').checked = s.autoUpdate !== false;
+  applyLayout(normaliseLayout(s.detectedLayout));
   void refreshUpdateStatus();
   showAdapterStatus();
   void refreshCaptureCount();
@@ -961,11 +1024,14 @@ chrome.storage.onChanged.addListener((changes, area) => {
   settings = next;
   applyEnabled(next.enabled !== false);
   applyTheme(next.theme ?? 'system');
+  if (normaliseLayout(next.detectedLayout) !== layout) applyLayout(normaliseLayout(next.detectedLayout));
   if (languageChanged) void retranslate(next.language);
 });
 
 addEventListener('pagehide', () => {
   closing = true;
+  hover.hide();
+  lightbox.close();
   for (const timer of cleanupTimers.values()) clearTimeout(timer);
   cleanupTimers.clear();
   progressPort?.disconnect();

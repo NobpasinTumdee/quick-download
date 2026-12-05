@@ -42,6 +42,7 @@ where each phase stands. Work happens on the `v2` branch.
 | 4 — Updates | Done; a real end-to-end update needs a published release |
 | 5 — Site adapters | Done; field names [Unverified] (debug capture provided) |
 | 6 — Fallbacks & polish | Done; recorder and Deno path need a real browser / manual run |
+| 2.1.0 — Detected previews | Done; checked in headless Edge with a local test server; real sites need a manual run |
 
 ## Phase 0 — Safety & hygiene
 
@@ -847,3 +848,47 @@ connected, since the host exits when idle.
   real EME pages).
 - **The minimal FFmpeg workflow** has not run (no push); its output is not used yet.
 - A live HLS/DASH stream from a real site.
+
+## 2.1.0 — Detected view: previews, lightbox, grid
+
+**What:** hover a detected item for ~300 ms → a larger preview near the pointer,
+fitted to the panel at the real aspect ratio. Click → a lightbox (Esc, ✕ or a click
+outside closes; ← → move; name, dimensions, size, site, Download, Open source page).
+A Cards/Grid switch in the toolbar (remembered as `detectedLayout`). Same document,
+so it works in the popup, the side panel and the full tab.
+
+**Evaluated first (headless Edge 158, temporary profile, a local server that logs
+request headers):**
+
+| Question | Result |
+|---|---|
+| Do `<img>`/`<video>` in an extension page send the user's cookies? | **Yes**, even with `crossorigin="anonymous"`: host permissions make them same-site. The old Detected thumbnails did too. |
+| Can we stop that? | `fetch(credentials:'omit')` works but buffers whole files. A DNR **session rule** (`modifyHeaders`, remove `cookie`, `initiatorDomains: [our id]`, `resourceTypes: image, media`) strips them from every preview, thumbnail and poster: 40/40 preview requests arrived with no cookie. |
+| Referer? | Extension pages send none. Sites that require one fail → we fall back; we never forge one. |
+| Direct MP4/WebM in a `<video>`? | Plays (with or without CORS headers). |
+| Referer/cookie-gated video, expired link? | `error` fast → poster + ▶. |
+| HLS/DASH manifests, V+A pairs, site pages | Not playable as a plain `<video>` (a pair's video track would be silent). Poster + ▶ + duration. |
+
+**Decision:** play video only for single direct MP4/WebM files (`playableVideo`):
+muted on hover, `preload="none"`, started only after the hover delay, stopped and
+released (`src` removed, `load()`) on leave, one shared hover `<video>` (so at most
+one plays), with controls in the lightbox. Everything else shows the poster with ▶.
+A video that fails at load time (403, missing Referer) falls back to its poster.
+
+**Fixed on the way:** the sniffer recorded the extension's own thumbnail/preview
+requests as new finds (the full-tab page has a tab id). Requests whose initiator is
+our own origin are now ignored (`fromOwnPages`).
+
+**Checked in headless Edge** (seeded items, CDP mouse/keyboard, screenshots at
+420×600, 380×900 and 1280×820): hover appears after the delay and not before
+(hidden at 150 ms), stays inside the viewport, portrait keeps 0.563; the direct
+clip plays muted on hover and is released on leave; the Referer-gated clip ends on
+its poster with ▶ 0:04; the lightbox walks all 9 items with → and wraps, a blocked
+full-size image falls back to its thumbnail, a blocked one with no thumbnail shows
+"No preview", DRM shows a disabled DRM button; Esc and a click outside close it and
+release the video; Grid gives 4/3/5 columns of square tiles with type badges, no
+horizontal scroll; the layout is remembered across reloads; Thai labels apply.
+
+**Not verified:** real Instagram/Facebook/X/TikTok CDNs (which of their URLs play
+or show without a Referer), and the real popup window (headless emulates its size).
+

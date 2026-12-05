@@ -37,6 +37,7 @@ import type { AdapterMedia } from './adapters/types.js';
 import { errorText, installContextMenus, registerContextMenus } from './contextMenu.js';
 import { RELOADED_FOR_KEY, shouldReload } from './update.js';
 import { createMseControl, isMseMessage } from './mseControl.js';
+import { PREVIEW_COOKIE_RULE_ID, fromOwnPages, previewCookieRule } from './preview.js';
 import {
   HostClient,
   hasActiveJobs,
@@ -476,6 +477,8 @@ chrome.webRequest.onHeadersReceived.addListener(
 async function inspect(details: chrome.webRequest.WebResponseHeadersDetails): Promise<void> {
   try {
     if (details.statusCode >= 400) return;
+    // Our own pages' thumbnails and previews are not new finds.
+    if (fromOwnPages(details.initiator, chrome.runtime.id)) return;
     if (!(await isEnabled())) return;
 
     const headers = details.responseHeaders ?? [];
@@ -712,6 +715,24 @@ async function setUp(): Promise<void> {
   // profile whose menus were lost and applies the current language.
   installContextMenus((key) => t(key));
 }
+
+/**
+ * Previews in our own pages (thumbnails, hover, lightbox) must not carry the
+ * user's cookies: Chrome sends them from an extension page even for
+ * crossorigin="anonymous". A session rule strips them. Session rules last
+ * until the browser closes, so it is (re)installed every time the worker starts.
+ */
+async function installPreviewCookieRule(): Promise<void> {
+  try {
+    await chrome.declarativeNetRequest.updateSessionRules({
+      removeRuleIds: [PREVIEW_COOKIE_RULE_ID],
+      addRules: [previewCookieRule(chrome.runtime.id)],
+    });
+  } catch (err) {
+    console.warn('[quick-download] preview cookie rule not installed', err);
+  }
+}
+void installPreviewCookieRule();
 
 chrome.runtime.onStartup.addListener(() => void setUp());
 chrome.runtime.onInstalled.addListener(() => {

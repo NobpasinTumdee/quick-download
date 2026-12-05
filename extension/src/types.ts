@@ -368,6 +368,8 @@ export interface Settings {
   autoUpdate: boolean;
   /** Experimental: record what a page's player buffers (MSE), per tab, on request. */
   mseRecorder: boolean;
+  /** Detected view: list of cards, or a grid of square tiles. */
+  detectedLayout: 'cards' | 'grid';
 }
 
 export const SETTINGS_VERSION = 2;
@@ -404,6 +406,7 @@ export const DEFAULT_SETTINGS: Settings = {
   adapterDebugCapture: false,
   autoUpdate: true,
   mseRecorder: false,
+  detectedLayout: 'cards',
 };
 
 /**
@@ -419,6 +422,7 @@ export function migrateSettings(stored: Partial<Settings> | undefined): Settings
     merged.savePath = '';
   }
   merged.settingsVersion = SETTINGS_VERSION;
+  if (merged.detectedLayout !== 'grid') merged.detectedLayout = 'cards';
   if (!Number.isFinite(merged.partialCleanupDays) || merged.partialCleanupDays < 0) {
     merged.partialCleanupDays = DEFAULT_SETTINGS.partialCleanupDays;
   }

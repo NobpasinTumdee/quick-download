@@ -12,7 +12,7 @@ import (
 const (
 	// Version goes into the fallback User-Agent. qd-host reports its own
 	// build version (main.version) in hello.
-	Version = "2.0.1"
+	Version = "2.1.0"
 )
 
 // Config is the resolved runtime configuration of the host.

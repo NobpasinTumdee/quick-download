@@ -75,6 +75,10 @@
         <button class="tab active" data-scope="tab" role="tab" aria-selected="true" data-i18n="scopeTab">This tab</button>
         <button class="tab" data-scope="all" role="tab" aria-selected="false" data-i18n="scopeAll">Everything</button>
       </div>
+      <div class="layout-switch" role="group" data-i18n-title="layoutTitle" data-i18n-aria="layoutTitle">
+        <button type="button" class="seg active" data-layout="cards" aria-pressed="true" data-i18n="layoutCards">Cards</button>
+        <button type="button" class="seg" data-layout="grid" aria-pressed="false" data-i18n="layoutGrid">Grid</button>
+      </div>
       <div class="toolbar-actions">
         <button id="refresh" class="btn ghost tiny icon-btn" data-i18n-title="rescanTitle" data-i18n-aria="rescanTitle">↻</button>
         <button id="clear-done" class="btn ghost tiny" data-i18n="clearFinished" data-i18n-title="clearFinishedDetectedTitle">Clear finished</button>
@@ -284,10 +288,12 @@
 
   <template id="item-tpl">
     <li>
-      <div class="thumb">
-        <img data-thumb alt="" loading="lazy" />
+      <div class="thumb" role="button" tabindex="0" data-i18n-title="openPreview" data-i18n-aria="openPreview">
+        <img data-thumb alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
         <span class="fallback" data-fallback></span>
         <span class="badge" data-badge hidden></span>
+        <span class="kind-badge" data-kind></span>
+        <span class="tile-play" data-tile-play hidden aria-hidden="true">▶</span>
         <span class="duration" data-duration hidden></span>
       </div>
       <div class="info">
@@ -309,6 +315,41 @@
       </div>
     </li>
   </template>
+
+  <!-- Hover preview: one shared element, so at most one video plays. -->
+  <div id="hover-preview" class="hover-preview" hidden aria-hidden="true">
+    <img alt="" decoding="async" referrerpolicy="no-referrer" />
+    <video muted playsinline preload="none" hidden></video>
+    <span class="play-badge" data-play hidden></span>
+  </div>
+
+  <dialog id="lightbox" class="lightbox" aria-labelledby="lb-name">
+    <div class="lb-frame">
+      <div class="lb-top">
+        <span class="lb-count" data-lb-count></span>
+        <button type="button" class="btn ghost tiny icon-btn" data-lb-close data-i18n-title="lbClose" data-i18n-aria="lbClose">✕</button>
+      </div>
+      <div class="lb-stage">
+        <button type="button" class="lb-nav" data-lb-prev data-i18n-title="lbPrev" data-i18n-aria="lbPrev">‹</button>
+        <div class="lb-media">
+          <img data-lb-img alt="" decoding="async" referrerpolicy="no-referrer" />
+          <video data-lb-video controls playsinline preload="metadata" hidden></video>
+          <span class="lb-fallback" data-lb-fallback hidden></span>
+          <span class="play-badge" data-lb-play hidden></span>
+        </div>
+        <button type="button" class="lb-nav" data-lb-next data-i18n-title="lbNext" data-i18n-aria="lbNext">›</button>
+      </div>
+      <div class="lb-info">
+        <p class="name" id="lb-name" data-lb-name></p>
+        <p class="sub" data-lb-meta></p>
+        <p class="lb-note" data-lb-note hidden></p>
+      </div>
+      <div class="lb-actions">
+        <button type="button" class="btn ghost tiny" data-lb-open data-i18n="lbOpenPage">Open source page</button>
+        <button type="button" class="btn primary tiny" data-lb-download data-i18n="download">Download</button>
+      </div>
+    </div>
+  </dialog>
 
   <template id="job-tpl">
     <article class="job">
