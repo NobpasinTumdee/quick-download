@@ -892,3 +892,14 @@ horizontal scroll; the layout is remembered across reloads; Thai labels apply.
 **Not verified:** real Instagram/Facebook/X/TikTok CDNs (which of their URLs play
 or show without a Referer), and the real popup window (headless emulates its size).
 
+
+**After the 2.1.0 release (CI on GitHub's runners):** the first CI runs failed.
+(1) Windows checks files out with CRLF, so `gofmt -l` flagged every file:
+`.gitattributes` now pins `*.go`, `go.mod`, `go.sum` to LF. (2) A real bug: a root
+approved under an 8.3 short name (`C:\Users\RUNNER~1\...`) refused to resume a job
+whose folder was remembered by its long name, because the "before creating" check
+compared only the paths as written. It now also compares the roots' resolved
+locations, and an existing folder's resolved location (nothing new is created
+outside a root; `TestShortAndLongNamesAreTheSameRoot`). (3) The cookie-file DACL
+test now compares Windows' own SDDL spelling (the built-in Administrator prints as
+`LA`). The fix is on main/v2, not in the 2.1.0 installer; it ships in the next release.

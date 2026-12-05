@@ -124,9 +124,12 @@ func (r *Roots) Resolve(requested string) (string, error) {
 		return "", err
 	}
 
-	// Check the path as written first, so a request for an unapproved place is
-	// refused before anything is created there.
-	if !r.covers(dir, false) {
+	// Check the path before anything is created there. Roots count as written
+	// and where they really are, and a folder that already exists counts where
+	// it really is, so a short 8.3 name (C:\Users\RUNNER~1\...) and its long
+	// name are the same place: a job remembered by its resolved path resumes
+	// in a root that was approved in short form, and the other way round.
+	if !r.covers(dir, true) && !r.existingCovered(dir) {
 		return "", fmt.Errorf("%w: %s", ErrNotApproved, dir)
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -159,6 +162,13 @@ func (r *Roots) covers(path string, resolved bool) bool {
 		}
 	}
 	return false
+}
+
+// existingCovered reports whether dir already exists and its resolved location
+// is approved. Nothing is created for this check.
+func (r *Roots) existingCovered(dir string) bool {
+	real, err := filepath.EvalSymlinks(dir)
+	return err == nil && r.covers(real, true)
 }
 
 // within reports whether path equals root or is below it, comparing whole

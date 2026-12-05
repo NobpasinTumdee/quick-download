@@ -76,8 +76,11 @@ func TestWriteIsPrivateAndCleanupDeletes(t *testing.T) {
 	}
 
 	sid, _ := currentUserSID()
-	if dacl := fileDACL(t, path); dacl != "D:P(A;;FA;;;"+sid+")" {
-		t.Fatalf("DACL = %q, want owner-only protected DACL for %s", dacl, sid)
+	// Round-trip the expected DACL through Windows so a well-known account is
+	// spelled the same way (the built-in Administrator, RID 500, prints as
+	// "LA", as on GitHub's runners).
+	if dacl, want := fileDACL(t, path), canonicalSDDL(t, "D:P(A;;FA;;;"+sid+")"); dacl != want {
+		t.Fatalf("DACL = %q, want owner-only protected DACL %q for %s", dacl, want, sid)
 	}
 
 	cleanup()
@@ -103,6 +106,27 @@ func TestSweepRemovesOnlyCookieFiles(t *testing.T) {
 }
 
 // fileDACL returns the DACL of path in SDDL form.
+// canonicalSDDL returns how Windows itself writes the DACL of an SDDL string.
+func canonicalSDDL(t *testing.T, sddl string) string {
+	t.Helper()
+	advapi := syscall.NewLazyDLL("advapi32.dll")
+	fromString := advapi.NewProc("ConvertStringSecurityDescriptorToSecurityDescriptorW")
+	toString := advapi.NewProc("ConvertSecurityDescriptorToStringSecurityDescriptorW")
+	const daclInfo = 4
+	in, _ := syscall.UTF16PtrFromString(sddl)
+	var sd uintptr
+	if r, _, e := fromString.Call(uintptr(unsafe.Pointer(in)), 1, uintptr(unsafe.Pointer(&sd)), 0); r == 0 {
+		t.Fatalf("parse %q: %v", sddl, e)
+	}
+	defer syscall.LocalFree(syscall.Handle(sd))
+	var str *uint16
+	if r, _, e := toString.Call(sd, 1, daclInfo, uintptr(unsafe.Pointer(&str)), 0); r == 0 {
+		t.Fatalf("format %q: %v", sddl, e)
+	}
+	defer syscall.LocalFree(syscall.Handle(uintptr(unsafe.Pointer(str))))
+	return syscall.UTF16ToString((*[1 << 16]uint16)(unsafe.Pointer(str))[:])
+}
+
 func fileDACL(t *testing.T, path string) string {
 	t.Helper()
 	advapi := syscall.NewLazyDLL("advapi32.dll")
