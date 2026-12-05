@@ -9,7 +9,7 @@
 //      bin/qd-host.exe   (expectedOrigin and version baked in)
 //      extension/        (extension/dist: no sources, maps or node_modules)
 //      tools/yt-dlp/     (onedir)
-//      tools/ffmpeg/     (LGPL shared: ffmpeg, ffprobe, DLLs)
+//      tools/ffmpeg/     (LGPL minimal static build: ffmpeg, ffprobe)
 //      licenses/, help/, tools.lock.json, VERSION
 // 3. Installer: Inno Setup -> build/out/QuickDownload-Setup-<v>.exe
 // 4. Update assets in build/out, used by the in-app updater (Phase 4):
@@ -99,32 +99,35 @@ function findIscc() {
 }
 
 function ffmpegNotice(entry) {
+  const sources = [entry.source, ...(entry.sourceExtra ?? [])].map((u) => `  ${u}`).join('\n');
   return `FFmpeg in Quick Download
 ========================
 
 Quick Download runs ffmpeg.exe and ffprobe.exe as separate programs. They are
-an unmodified build of FFmpeg, configured with LGPL-only components and linked
-to FFmpeg's own shared libraries (the DLLs in tools\\ffmpeg).
+an unmodified FFmpeg ${entry.version}, configured with LGPL-only components (no
+--enable-gpl, no --enable-nonfree) and only the parts Quick Download and
+yt-dlp use, statically linked with the LAME MP3 encoder (also LGPL).
 
-  FFmpeg version: ${entry.version}
-  Build:          ${entry.build}
+  FFmpeg version:  ${entry.version}
+  Build:           ${entry.build}
   Downloaded from: ${entry.url}
-  SHA-256:        ${entry.sha256}
+  SHA-256:         ${entry.sha256}
 
-FFmpeg is licensed under the GNU Lesser General Public License, version 2.1 or
-later. The full licence text is in ffmpeg-LICENSE.txt next to this file.
+FFmpeg and LAME are licensed under the GNU Lesser General Public License,
+version 2.1 or later. The full licence text is in ffmpeg-LICENSE.txt next to
+this file.
 
 Source code
 -----------
-The complete corresponding source code of this exact FFmpeg version:
-  ${entry.source}
-The scripts that produced this build (configure flags and dependencies):
+The complete corresponding source code (FFmpeg and LAME) of this build:
+${sources}
+The script that produced it, with every configure flag:
   ${entry.buildScripts}
 
-You may replace the DLLs in tools\\ffmpeg with your own build of the same
-FFmpeg version. If you cannot obtain the source from the links above, open an
-issue at https://github.com/NobpasinTumdee/quick-download and it will be
-provided.
+You may rebuild these programs from that source with the script, or with any
+other configuration, and replace ffmpeg.exe and ffprobe.exe in tools\ffmpeg.
+If you cannot obtain the source from the links above, open an issue at
+https://github.com/NobpasinTumdee/quick-download and it will be provided.
 `;
 }
 
@@ -183,7 +186,8 @@ async function main() {
     const dest = path.join(STAGE, ff.installDir);
     fs.mkdirSync(dest, { recursive: true });
     for (const f of fs.readdirSync(bin)) {
-      if (f === 'ffmpeg.exe' || f === 'ffprobe.exe' || f.endsWith('.dll')) fs.copyFileSync(path.join(bin, f), path.join(dest, f));
+      // A shared build (FFmpeg-Builds) also needs its DLLs; the static minimal one has none.
+      if (f === 'ffmpeg.exe' || f === 'ffprobe.exe' || (ff.layout === 'shared' && f.endsWith('.dll'))) fs.copyFileSync(path.join(bin, f), path.join(dest, f));
     }
     fs.mkdirSync(path.join(STAGE, 'licenses'), { recursive: true });
     fs.copyFileSync(path.join(ffTmp, top, 'LICENSE.txt'), path.join(STAGE, 'licenses', 'ffmpeg-LICENSE.txt'));

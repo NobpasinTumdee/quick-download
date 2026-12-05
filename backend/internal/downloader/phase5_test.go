@@ -29,11 +29,21 @@ func findFfmpeg(t *testing.T) string {
 	return ""
 }
 
+// fixtureFfmpeg is the ffmpeg that makes test media: QD_FFMPEG_FIXTURES when
+// set, so a build without encoders (the shipped minimal one) can be tested as
+// QD_FFMPEG while a full build renders the inputs.
+func fixtureFfmpeg(ffmpeg string) string {
+	if p := os.Getenv("QD_FFMPEG_FIXTURES"); p != "" {
+		return p
+	}
+	return ffmpeg
+}
+
 // makeTrack renders a one-second test track with ffmpeg.
 func makeTrack(t *testing.T, ffmpeg, name string, args ...string) []byte {
 	t.Helper()
 	out := filepath.Join(t.TempDir(), name)
-	cmd := exec.Command(ffmpeg, append(append([]string{"-hide_banner", "-loglevel", "error", "-y"}, args...), out)...)
+	cmd := exec.Command(fixtureFfmpeg(ffmpeg), append(append([]string{"-hide_banner", "-loglevel", "error", "-y"}, args...), out)...)
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Skipf("this ffmpeg cannot make test media (%v): %s", err, b)
 	}

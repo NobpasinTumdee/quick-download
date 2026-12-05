@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Toolbar icon (16/32 px): the detective flame reduced to its flame and
+       deerstalker hat, so it stays readable at 16 px. The full logo stays in
+       icon48/icon128 and the installer. Rendered by scripts/icons.mjs. -->
+  <defs>
+    <linearGradient id="flame" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FBA83C"/>
+      <stop offset="1" stop-color="#E55A26"/>
+    </linearGradient>
+  </defs>
+  <path d="M16 31C8 31 3 26 3 19.5C3 14 5.2 10.4 8.4 6.4C9.5 9.8 10.6 11.4 12.2 12C12.6 7.8 14.5 4.4 17.4 1.2C19.3 5.2 20.9 7.8 21.5 11C23.1 9.6 24.5 7.8 25.6 5.6C27.9 9.5 29 13.8 29 19.5C29 26 24 31 16 31Z"
+        fill="url(#flame)" stroke="#9E3A16" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M16 28.6C12 28.6 10.2 26 10.2 23.2C10.2 21.4 11 20 12.2 18.8L19.8 18.8C21.2 20.2 21.8 21.6 21.8 23.2C21.8 26 20 28.6 16 28.6Z" fill="#FBC24E"/>
+  <!-- hat: brim, crown (tan with a brown cap), knot -->
+  <g transform="translate(0 -3)">
+  <path d="M5.5 20.2C7.6 17.6 12.4 17 16.4 17.8C18.4 18.2 18.8 19.4 17.4 20.2C13.6 21.8 8.2 22 5.5 20.2Z"
+        fill="#E8B57E" stroke="#5A3420" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M8.6 18.8C8.6 12.6 11.8 9.8 16 9.8C20.2 9.8 23.4 12.6 23.4 18.8Z"
+        fill="#E8B57E" stroke="#5A3420" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M10.4 14.2C11.4 11.4 13.4 10.3 16 10.3C18.6 10.3 20.6 11.4 21.6 14.2Z" fill="#8A5434"/>
+  <circle cx="16" cy="9.4" r="1.8" fill="#5A3420"/>
+  </g>
+</svg>

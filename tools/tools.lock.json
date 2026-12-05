@@ -20,24 +20,28 @@
       "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
     },
     "ffmpeg": {
-      "version": "n9.1-7-gb19b76de55",
-      "build": "FFmpeg-Builds autobuild-2026-11-30-12-45, win64, LGPL, shared",
-      "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-shared-9.1.zip",
-      "sha256": "6a8af335105d39a89a4314b03d913e5e2d37a54301ba3c88e9d4a02b04fdced7",
-      "checksums": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/checksums.sha256",
-      "layout": "shared",
+      "version": "9.1",
+      "build": "Quick Download minimal LGPL build: release/ffmpeg-minimal.sh (FFmpeg 9.1 + LAME 3.100, mingw-w64, static), Actions run 47481961772",
+      "url": "https://github.com/NobpasinTumdee/quick-download/releases/download/ffmpeg-9.1-minimal-r1/ffmpeg-9.1-win64-lgpl-minimal.zip",
+      "sha256": "5251daefb0661b3f66039bba0866a3610fac2f831bba7a755d3fb2b69d1e5147",
+      "checksums": "https://github.com/NobpasinTumdee/quick-download/releases/download/ffmpeg-9.1-minimal-r1/SHA256SUMS",
+      "layout": "static",
       "installDir": "tools/ffmpeg",
       "keep": [
         "bin/ffmpeg.exe",
-        "bin/ffprobe.exe",
-        "bin/*.dll"
+        "bin/ffprobe.exe"
       ],
       "license": "LGPL-2.1-or-later",
       "licenseFiles": [
         "LICENSE.txt"
       ],
-      "source": "https://github.com/FFmpeg/FFmpeg/tree/b19b76de55",
-      "buildScripts": "https://github.com/FFmpeg-Builds/FFmpeg-Builds"
+      "source": "https://github.com/NobpasinTumdee/quick-download/releases/download/ffmpeg-9.1-minimal-r1/ffmpeg-9.1-source.tar.xz",
+      "sourceExtra": [
+        "https://github.com/NobpasinTumdee/quick-download/releases/download/ffmpeg-9.1-minimal-r1/lame-3.100-source.tar.gz",
+        "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz"
+      ],
+      "buildScripts": "https://github.com/NobpasinTumdee/quick-download/blob/f4e0dc43f4bf9ccc14b1ade22ec48797289a65e6/release/ffmpeg-minimal.sh",
+      "rebuild": "Actions -> ffmpeg-minimal -> Run workflow (version + SHA-256 of the signed source tarball), run backend/internal/downloader/ffmpeg_compat_test.go against the result, publish it as a new ffmpeg-<version>-minimal-rN pre-release, then update this entry."
     },
     "deno": {
       "version": "2.9.8",

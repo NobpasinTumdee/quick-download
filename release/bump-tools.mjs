@@ -108,8 +108,12 @@ async function main() {
     changes.push(`yt-dlp ${lock.tools['yt-dlp'].version === yt.tag ? '' : `${lock.tools['yt-dlp'].version} -> `}${yt.tag}`);
   }
 
-  const ff = await latestFfmpeg(lock.tools.ffmpeg);
-  if (ff.asset.browser_download_url !== lock.tools.ffmpeg.url) {
+  // Our own minimal build (release/ffmpeg-minimal.sh) is rebuilt and retested
+  // by hand; only a stock FFmpeg-Builds pin is bumped here.
+  const ff = lock.tools.ffmpeg.layout === 'static' ? null : await latestFfmpeg(lock.tools.ffmpeg);
+  if (!ff) {
+    console.log(`ffmpeg: own minimal build ${lock.tools.ffmpeg.version}, not bumped automatically (see "rebuild" in tools.lock.json)`);
+  } else if (ff.asset.browser_download_url !== lock.tools.ffmpeg.url) {
     if (!dryRun) {
       const got = await sha256Of(ff.asset.browser_download_url);
       if (got !== ff.published) throw new Error(`ffmpeg: downloaded ${got}, checksums.sha256 says ${ff.published}`);
