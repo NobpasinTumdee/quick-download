@@ -188,8 +188,7 @@ begin
 end;
 
 { Deletes everything in Dir but the uninstaller's own unins*.exe/.dat, which
-  Inno Setup removes itself (with Dir) right after: deleting them first makes
-  the uninstaller report failure (exit code 1) although all was removed. }
+  Inno Setup removes itself, with Dir, right after (as it expects to). }
 procedure DeleteAllButUninstaller(const Dir: String);
 var
   F: TFindRec;
