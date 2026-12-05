@@ -6,7 +6,7 @@
   "description": "Chrome MV3 front end for the Quick Download local engine",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "npm run build && node --test test/",
+    "test": "npm run build && node --test \"test/*.test.mjs\"",
     "watch": "tsc -p tsconfig.json --watch",
     "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
     "locales": "node scripts/genmsgs.mjs _locales"

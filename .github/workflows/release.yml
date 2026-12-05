@@ -45,7 +45,7 @@ jobs:
         run: |
           (cd backend && go vet ./... && go test ./...)
           (cd extension && npm ci && npm test)
-          node --test release/
+          node --test "release/*.test.mjs"
 
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
