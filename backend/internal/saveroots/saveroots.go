@@ -125,11 +125,12 @@ func (r *Roots) Resolve(requested string) (string, error) {
 	}
 
 	// Check the path before anything is created there. Roots count as written
-	// and where they really are, and a folder that already exists counts where
-	// it really is, so a short 8.3 name (C:\Users\RUNNER~1\...) and its long
-	// name are the same place: a job remembered by its resolved path resumes
-	// in a root that was approved in short form, and the other way round.
-	if !r.covers(dir, true) && !r.existingCovered(dir) {
+	// and where they really are, and so does the request (its deepest existing
+	// folder resolved, the rest appended), so a short 8.3 name
+	// (C:\Users\RUNNER~1\...) and its long name are the same place: a job
+	// remembered by its resolved path resumes in a root that was approved in
+	// short form, and the other way round.
+	if !r.covers(dir, true) && !r.resolvedCovered(dir) {
 		return "", fmt.Errorf("%w: %s", ErrNotApproved, dir)
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -156,7 +157,7 @@ func (r *Roots) covers(path string, resolved bool) bool {
 			return true
 		}
 		if resolved {
-			if real, err := filepath.EvalSymlinks(root); err == nil && within(path, real) {
+			if real, ok := resolveDeepest(root); ok && within(path, real) {
 				return true
 			}
 		}
@@ -164,11 +165,33 @@ func (r *Roots) covers(path string, resolved bool) bool {
 	return false
 }
 
-// existingCovered reports whether dir already exists and its resolved location
-// is approved. Nothing is created for this check.
-func (r *Roots) existingCovered(dir string) bool {
-	real, err := filepath.EvalSymlinks(dir)
-	return err == nil && r.covers(real, true)
+// resolvedCovered reports whether dir, resolved as far as it exists, is
+// approved. Nothing is created for this check.
+func (r *Roots) resolvedCovered(dir string) bool {
+	real, ok := resolveDeepest(dir)
+	return ok && r.covers(real, true)
+}
+
+// resolveDeepest resolves the deepest existing folder of a clean absolute path
+// (symlinks, junctions and 8.3 short names) and appends the components that do
+// not exist yet: C:\Users\RUNNER~1\new\sub -> C:\Users\runneradmin\new\sub.
+func resolveDeepest(p string) (string, bool) {
+	var missing []string
+	for cur := filepath.Clean(p); ; {
+		if real, err := filepath.EvalSymlinks(cur); err == nil {
+			for i := len(missing) - 1; i >= 0; i-- {
+				real = filepath.Join(real, missing[i])
+			}
+			return real, true
+		}
+		parent := filepath.Dir(cur)
+		base := filepath.Base(cur)
+		if parent == cur || base == ".." {
+			return "", false
+		}
+		missing = append(missing, base)
+		cur = parent
+	}
 }
 
 // within reports whether path equals root or is below it, comparing whole

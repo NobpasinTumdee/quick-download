@@ -257,8 +257,9 @@ func TestHostDownloadInterruptAndResume(t *testing.T) {
 	if err != nil || !bytes.Equal(got, body) {
 		t.Fatalf("resumed file is not the source (err %v)", err)
 	}
-	if filepath.Dir(done.Path) != root {
-		t.Fatalf("saved to %s, outside the approved root", done.Path)
+	// The host reports the resolved folder; %TEMP% may be an 8.3 short name.
+	if realRoot, _ := filepath.EvalSymlinks(root); !strings.EqualFold(filepath.Dir(done.Path), realRoot) {
+		t.Fatalf("saved to %s, outside the approved root %s", done.Path, realRoot)
 	}
 	c.closePort()
 }

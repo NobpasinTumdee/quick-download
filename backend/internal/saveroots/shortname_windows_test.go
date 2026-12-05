@@ -34,6 +34,7 @@ func TestShortAndLongNamesAreTheSameRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	short := shortName(t, long)
+	shortBase := shortName(t, base)
 	real, err := filepath.EvalSymlinks(long)
 	if err != nil {
 		t.Fatal(err)
@@ -43,6 +44,9 @@ func TestShortAndLongNamesAreTheSameRoot(t *testing.T) {
 		{"root short, request long", short, long},
 		{"root long, request short", long, short},
 		{"root short, request long subfolder", short, filepath.Join(long, "sub")},
+		// GitHub's case: a new folder under a short-named parent, root all short.
+		{"root short, request new folder under a short parent", short, filepath.Join(shortBase, "QuickDownloadLongFolderName", "new", "sub")},
+		{"root long, request new folders under its short name", long, filepath.Join(short, "new1", "new2")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, err := Load(filepath.Join(t.TempDir(), "roots.json"), tc.root)
