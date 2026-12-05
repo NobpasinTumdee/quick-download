@@ -211,10 +211,43 @@ begin
   end;
 end;
 
+{ SetupLogging leaves "Setup Log <date> #<n>.txt" in %TEMP% at each install.
+  The name is the same for every Inno Setup installer: delete only the logs
+  whose setup program was ours. }
+procedure DeleteOurSetupLogs();
+var
+  F: TFindRec;
+  Dir, Path: String;
+  Lines: TArrayOfString;
+  I: Integer;
+begin
+  Dir := AddBackslash(GetEnv('TEMP'));
+  if FindFirst(Dir + 'Setup Log *.txt', F) then
+  try
+    repeat
+      Path := Dir + F.Name;
+      if LoadStringsFromFile(Path, Lines) then
+        for I := 0 to GetArrayLength(Lines) - 1 do
+        begin
+          if Pos('Original Setup EXE:', Lines[I]) > 0 then
+          begin
+            if Pos('\{#OutputName}-', Lines[I]) > 0 then
+              DeleteFile(Path);
+            Break;
+          end;
+          if I > 20 then
+            Break;
+        end;
+    until not FindNext(F);
+  finally
+    FindClose(F);
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   App, Host: String;
-  Code: Integer;
+  Code, I: Integer;
 begin
   App := ExpandConstant('{app}');
   if CurUninstallStep = usUninstall then
@@ -237,7 +270,21 @@ begin
     DeleteHostKey('Google\Chrome');
     DeleteHostKey('Microsoft\Edge');
     DeleteHostKey('BraveSoftware\Brave-Browser');
+    DeleteOurSetupLogs();
     if not UninstallSilent() then
       MsgBox(CustomMessage('RemoveExtension'), mbInformation, MB_OK);
+  end;
+  if CurUninstallStep = usDone then
+  begin
+    { Inno Setup removes the folder only if it created it; it may have existed
+      before (a reinstall, or a host that ran first). It is empty now, but the
+      uninstaller's first phase may still be releasing unins000.exe. RemoveDir
+      only ever removes an empty folder. }
+    for I := 1 to 20 do
+    begin
+      if not DirExists(App) or RemoveDir(App) then
+        Break;
+      Sleep(250);
+    end;
   end;
 end;
