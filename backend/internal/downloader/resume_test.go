@@ -144,6 +144,10 @@ func interruptMidway(t *testing.T, srv *switchableServer, url string) (JobRecord
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	// The next session is a new process: the old one has let go of its files.
+	if !mgr.Settled(10 * time.Second) {
+		t.Fatal("the interrupted manager never settled")
+	}
 	return journal.get(job.ID), cfg.DownloadDir
 }
 
@@ -244,9 +248,19 @@ func TestUserCancelStillDeletesParts(t *testing.T) {
 	if snap := waitTerminal(t, job, 10*time.Second); snap.State != StateCanceled {
 		t.Fatalf("state %s, want canceled", snap.State)
 	}
-	time.Sleep(200 * time.Millisecond) // cleanup runs as execute unwinds
-	if parts, _ := filepath.Glob(filepath.Join(cfg.DownloadDir, ".qd-parts", job.ID+".part*")); len(parts) != 0 {
-		t.Fatalf("a user cancel left %d part files", len(parts))
+	// Cancel marks the job at once; the parts go when every chunk goroutine
+	// has closed its file, which takes longer on a busy machine.
+	pattern := filepath.Join(cfg.DownloadDir, ".qd-parts", job.ID+".part*")
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		parts, _ := filepath.Glob(pattern)
+		if len(parts) == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("a user cancel left %d part files", len(parts))
+		}
+		time.Sleep(25 * time.Millisecond)
 	}
 }
 

@@ -903,3 +903,10 @@ locations, and an existing folder's resolved location (nothing new is created
 outside a root; `TestShortAndLongNamesAreTheSameRoot`). (3) The cookie-file DACL
 test now compares Windows' own SDDL spelling (the built-in Administrator prints as
 `LA`). The fix is on main/v2, not in the 2.1.0 installer; it ships in the next release.
+(4) A flaky splice: `discardStaleParts` ignored a failed delete, and Windows refuses to
+delete a file that something still holds open (in the test, the previous manager's
+writer; in real life, an antivirus scan or a preview). The old bytes were then resumed
+into the new version. It now retries for ~3 s and otherwise fails the job with a clear
+message, never splicing (`TestLockedStalePartFailsInsteadOfSplicing`,
+`TestBrieflyLockedStalePartIsRetried`). (5) `node --test <folder>` needs Node 24+;
+the scripts and workflows now pass a glob, which Node 22 (CI) understands.

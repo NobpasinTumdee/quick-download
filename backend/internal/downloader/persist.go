@@ -306,25 +306,51 @@ func (m *Manager) Shutdown() {
 // valid for the exact file version they were cut from: if the size, ETag or
 // Last-Modified changed, appending to them would splice two different files
 // together, so they are deleted and the download starts over.
-func (m *Manager) discardStaleParts(job *Job, info probeInfo) {
+//
+// A part that cannot be deleted (Windows refuses while anything holds it open:
+// an antivirus scan, a preview, a writer that has not let go yet) is retried
+// for a few seconds; if it is still there the job fails instead of splicing.
+func (m *Manager) discardStaleParts(job *Job, info probeInfo) error {
 	job.mu.RLock()
 	prev := job.resume
 	job.mu.RUnlock()
 	if prev == nil {
-		return
+		return nil
 	}
 	stale := prev.Size != info.size ||
 		(prev.ETag != "" && info.etag != "" && prev.ETag != info.etag) ||
 		(prev.LastModified != "" && info.lastModified != "" && prev.LastModified != info.lastModified)
 	if !stale {
-		return
-	}
-	parts, _ := filepath.Glob(filepath.Join(job.TempDir(), job.ID+".part*"))
-	for _, p := range parts {
-		_ = os.Remove(p)
+		return nil
 	}
 	log.Printf("job %s: remote file changed since the last session (%d -> %d bytes); restarting from zero",
 		job.ID, prev.Size, info.size)
+	parts, _ := filepath.Glob(filepath.Join(job.TempDir(), job.ID+".part*"))
+	for _, p := range parts {
+		if err := removeWithRetry(p, staleRemoveTries, staleRemoveWait); err != nil {
+			return fmt.Errorf("the file changed on the server, and the partial data of the old version cannot be removed (%w); delete this download and start it again", err)
+		}
+	}
+	return nil
+}
+
+// How long a stale part may stay locked before the job gives up.
+var (
+	staleRemoveTries = 20
+	staleRemoveWait  = 150 * time.Millisecond
+)
+
+// removeWithRetry deletes a file, retrying while something holds it open.
+// A file that is already gone counts as removed.
+func removeWithRetry(path string, tries int, wait time.Duration) error {
+	var err error
+	for i := 0; i < tries; i++ {
+		if err = os.Remove(path); err == nil || os.IsNotExist(err) {
+			return nil
+		}
+		time.Sleep(wait)
+	}
+	return err
 }
 
 // formatFileRe matches yt-dlp's per-format intermediates ("x.f137.mp4") and

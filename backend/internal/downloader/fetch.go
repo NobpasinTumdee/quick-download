@@ -141,7 +141,10 @@ func (m *Manager) executeYtDlp(ctx context.Context, job *Job, kind Kind) {
 
 // executeHTTP runs a direct file through the chunked HTTP engine.
 func (m *Manager) executeHTTP(ctx context.Context, job *Job, info probeInfo) {
-	m.discardStaleParts(job, info)
+	if err := m.discardStaleParts(job, info); err != nil {
+		job.fail(err)
+		return
+	}
 
 	job.mu.Lock()
 	job.size = info.size
