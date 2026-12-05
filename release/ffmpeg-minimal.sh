@@ -55,9 +55,9 @@ CONFIGURE=(
   --enable-muxer=mp4,mov,ipod,matroska,webm,mpegts,adts,mp3,flv,ogg,opus,flac,wav,null
   --enable-parser=h264,hevc,av1,vp8,vp9,aac,aac_latm,mpegaudio,opus,vorbis,flac,ac3
   --enable-bsf=aac_adtstoasc,h264_mp4toannexb,hevc_mp4toannexb,extract_extradata,vp9_superframe,av1_frame_split,null
-  --enable-decoder=aac,aac_latm,mp3,mp3float,opus,vorbis,flac,pcm_s16le,ac3
+  --enable-decoder=aac,aac_latm,mp3,mp3float,opus,vorbis,flac,pcm_s16le,ac3,eac3
   --enable-encoder=libmp3lame,pcm_s16le
-  --enable-filter=aresample,anull,null,copy
+  --enable-filter=aresample,aformat,anull,null,format,copy,acopy
   --enable-swresample
 )
 PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" ./configure "${CONFIGURE[@]}" | tee "$OUT/configure.log"
