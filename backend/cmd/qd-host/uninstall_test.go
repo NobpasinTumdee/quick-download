@@ -105,7 +105,9 @@ func TestStopProcessesUnderOnlyStopsThisInstallation(t *testing.T) {
 	base := t.TempDir()
 	inside := filepath.Join(base, "tools", "x", "ping.exe")
 	outside := filepath.Join(t.TempDir(), "ping.exe")
-	for _, p := range []string{inside, outside} {
+	// Where the uninstaller runs from (base\unins000.exe): it must survive.
+	uninstaller := filepath.Join(base, "unins000.exe")
+	for _, p := range []string{inside, outside, uninstaller} {
 		_ = os.MkdirAll(filepath.Dir(p), 0o755)
 		if err := os.WriteFile(p, src, 0o755); err != nil {
 			t.Fatal(err)
@@ -113,12 +115,14 @@ func TestStopProcessesUnderOnlyStopsThisInstallation(t *testing.T) {
 	}
 	in := exec.Command(inside, "-n", "60", "127.0.0.1")
 	out := exec.Command(outside, "-n", "60", "127.0.0.1")
-	for _, c := range []*exec.Cmd{in, out} {
+	unins := exec.Command(uninstaller, "-n", "60", "127.0.0.1")
+	for _, c := range []*exec.Cmd{in, out, unins} {
 		if err := c.Start(); err != nil {
 			t.Fatal(err)
 		}
 	}
 	defer out.Process.Kill()
+	defer unins.Process.Kill()
 	done := make(chan struct{})
 	go func() { _ = in.Wait(); close(done) }()
 
@@ -135,9 +139,13 @@ func TestStopProcessesUnderOnlyStopsThisInstallation(t *testing.T) {
 	}
 	exitedOutside := make(chan struct{})
 	go func() { _ = out.Wait(); close(exitedOutside) }()
+	exitedUninstaller := make(chan struct{})
+	go func() { _ = unins.Wait(); close(exitedUninstaller) }()
 	select {
 	case <-exitedOutside:
 		t.Fatal("a process outside the installation was stopped")
+	case <-exitedUninstaller:
+		t.Fatal("the uninstaller (outside bin and tools) was stopped")
 	case <-time.After(500 * time.Millisecond):
 	}
 }

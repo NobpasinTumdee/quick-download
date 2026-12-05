@@ -11,11 +11,22 @@ import (
 )
 
 // stopProcessesUnder terminates every process (other than this one) whose
-// executable lies inside base - qd-host, and the yt-dlp, ffmpeg and Deno it
-// started - and waits up to wait for them to be gone. Processes of other
-// installations or other programs are never touched.
+// executable lies in base\bin or base\tools - qd-host, and the yt-dlp,
+// ffmpeg and Deno it started - and waits up to wait for them to be gone.
+// Processes of other installations or other programs are never touched, nor
+// anything else in base: the uninstaller itself runs from base\unins000.exe.
 func stopProcessesUnder(base string, wait time.Duration) int {
-	prefix := strings.ToLower(filepath.Clean(base)) + `\`
+	root := strings.ToLower(filepath.Clean(base)) + `\`
+	prefixes := []string{root + `bin\`, root + `tools\`}
+	ours := func(image string) bool {
+		image = strings.ToLower(image)
+		for _, p := range prefixes {
+			if strings.HasPrefix(image, p) {
+				return true
+			}
+		}
+		return false
+	}
 	self := uint32(os.Getpid())
 	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if err != nil {
@@ -37,7 +48,7 @@ func stopProcessesUnder(base string, wait time.Duration) int {
 		buf := make([]uint16, windows.MAX_LONG_PATH)
 		n := uint32(len(buf))
 		if windows.QueryFullProcessImageName(h, 0, &buf[0], &n) != nil ||
-			!strings.HasPrefix(strings.ToLower(windows.UTF16ToString(buf[:n])), prefix) {
+			!ours(windows.UTF16ToString(buf[:n])) {
 			windows.CloseHandle(h)
 			continue
 		}

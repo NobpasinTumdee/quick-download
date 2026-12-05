@@ -38,7 +38,7 @@
 #endif
 #define ExtensionId "kkdneijeaicbncecdhfjolkodalniecl"
 #ifndef AppVersion
-  #define AppVersion "2.1.1"
+  #define AppVersion "2.2.0"
 #endif
 #ifndef StageDir
   #define StageDir "..\build\stage"
@@ -154,12 +154,14 @@ var
   Code: Integer;
   Pattern: String;
 begin
-  { A prefix test, not -like: [ ] in a user name would be wildcards. }
+  { A prefix test, not -like: [ ] in a user name would be wildcards. Only
+    bin\ and tools\: the uninstaller itself runs from {app}\unins000.exe. }
   Pattern := AddBackslash(Dir);
   StringChangeEx(Pattern, '''', '''''', True);
   Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Get-Process | Where-Object { $_.Path -and ' +
-    '$_.Path.StartsWith(''' + Pattern + ''', [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force; ' +
+    '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Get-Process | Where-Object { $_.Path -and (' +
+    '$_.Path.StartsWith(''' + Pattern + 'bin\'', [StringComparison]::OrdinalIgnoreCase) -or ' +
+    '$_.Path.StartsWith(''' + Pattern + 'tools\'', [StringComparison]::OrdinalIgnoreCase)) } | Stop-Process -Force; ' +
     'Start-Sleep -Milliseconds 500"',
     '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
@@ -185,6 +187,31 @@ begin
   RegDeleteKeyIncludingSubkeys(HKCU, 'Software\' + Browser + '\NativeMessagingHosts\{#HostName}');
 end;
 
+{ Deletes everything in Dir but the uninstaller's own unins*.exe/.dat, which
+  Inno Setup removes itself (with Dir) right after: deleting them first makes
+  the uninstaller report failure (exit code 1) although all was removed. }
+procedure DeleteAllButUninstaller(const Dir: String);
+var
+  F: TFindRec;
+  Path: String;
+begin
+  if FindFirst(AddBackslash(Dir) + '*', F) then
+  try
+    repeat
+      if (F.Name = '.') or (F.Name = '..') then
+        Continue;
+      Path := AddBackslash(Dir) + F.Name;
+      if F.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0 then
+        DelTree(Path, True, True, True)
+      else if not WildcardMatch(LowerCase(F.Name), 'unins*.exe') and
+              not WildcardMatch(LowerCase(F.Name), 'unins*.dat') then
+        DeleteFile(Path);
+    until not FindNext(F);
+  finally
+    FindClose(F);
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   App, Host: String;
@@ -207,7 +234,7 @@ begin
     { Everything left in our own folder is ours: logs, journal, settings,
       approved folders list, staged updates, the previous host, tools, Deno
       and the tool caches. Downloads are never in it. }
-    DelTree(App, True, True, True);
+    DeleteAllButUninstaller(App);
     DeleteHostKey('Google\Chrome');
     DeleteHostKey('Microsoft\Edge');
     DeleteHostKey('BraveSoftware\Brave-Browser');
