@@ -2,21 +2,21 @@
   "_comment": "Pinned third-party tools bundled by the installer. release/build.mjs downloads each file and refuses to build unless its SHA-256 matches. tools-bump.yml proposes updates; never edit a hash by hand without checking it against the publisher's own checksum file.",
   "tools": {
     "yt-dlp": {
-      "version": "2026.11.23",
-      "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_win.zip",
-      "sha256": "824860984b96ca01de09f98f7bfd74ed7bbdce72a3340b51af8b9dc5ee037a5f",
-      "checksums": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/SHA2-256SUMS",
+      "version": "2026.12.06",
+      "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp_win.zip",
+      "sha256": "f5b1b60670e58b85079603c2c86e4a55ca71f50247061322ed7eec193dd65ea5",
+      "checksums": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/SHA2-256SUMS",
       "layout": "onedir",
       "installDir": "tools/yt-dlp",
       "license": "Unlicense",
       "licenseFiles": [
         "_internal/THIRD_PARTY_LICENSES.txt"
       ],
-      "source": "https://github.com/yt-dlp/yt-dlp/tree/2026.11.23"
+      "source": "https://github.com/yt-dlp/yt-dlp/tree/2026.12.06"
     },
     "yt-dlp-license": {
-      "version": "2026.11.23",
-      "url": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.11.23/LICENSE",
+      "version": "2026.12.06",
+      "url": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.12.06/LICENSE",
       "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
     },
     "ffmpeg": {
