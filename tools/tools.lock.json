@@ -2,21 +2,21 @@
   "_comment": "Pinned third-party tools bundled by the installer. release/build.mjs downloads each file and refuses to build unless its SHA-256 matches. tools-bump.yml proposes updates; never edit a hash by hand without checking it against the publisher's own checksum file.",
   "tools": {
     "yt-dlp": {
-      "version": "2026.11.23",
-      "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_win.zip",
-      "sha256": "824860984b96ca01de09f98f7bfd74ed7bbdce72a3340b51af8b9dc5ee037a5f",
-      "checksums": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/SHA2-256SUMS",
+      "version": "2026.12.12",
+      "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_win.zip",
+      "sha256": "838224680e56894d2873fad6441c29a6f52641d96f7ecfd03dd3c799be53a9d7",
+      "checksums": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/SHA2-256SUMS",
       "layout": "onedir",
       "installDir": "tools/yt-dlp",
       "license": "Unlicense",
       "licenseFiles": [
         "_internal/THIRD_PARTY_LICENSES.txt"
       ],
-      "source": "https://github.com/yt-dlp/yt-dlp/tree/2026.11.23"
+      "source": "https://github.com/yt-dlp/yt-dlp/tree/2026.12.12"
     },
     "yt-dlp-license": {
-      "version": "2026.11.23",
-      "url": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.11.23/LICENSE",
+      "version": "2026.12.12",
+      "url": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.12.12/LICENSE",
       "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
     },
     "ffmpeg": {
@@ -44,19 +44,19 @@
       "rebuild": "Actions -> ffmpeg-minimal -> Run workflow (version + SHA-256 of the signed source tarball), run backend/internal/downloader/ffmpeg_compat_test.go against the result, publish it as a new ffmpeg-<version>-minimal-rN pre-release, then update this entry."
     },
     "deno": {
-      "version": "2.9.8",
+      "version": "2.9.9",
       "lazy": true,
       "why": "yt-dlp needs a JavaScript runtime for YouTube (EJS). Not bundled: qd-host downloads it the first time a YouTube download needs it, and checks this SHA-256 (backend/internal/jsruntime/deno.lock.json must match this entry).",
-      "url": "https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip",
-      "sha256": "cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf",
-      "checksums": "https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip.sha256sum",
+      "url": "https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-pc-windows-msvc.zip",
+      "sha256": "efdeb5d780faba02b4af2dddaaae6b360c188f97f0e43774df56e0240b7aeade",
+      "checksums": "https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-pc-windows-msvc.zip.sha256sum",
       "installDir": "tools/deno",
       "license": "MIT",
-      "source": "https://github.com/denoland/deno/tree/v2.9.8"
+      "source": "https://github.com/denoland/deno/tree/v2.9.9"
     },
     "deno-license": {
-      "version": "2.9.8",
-      "url": "https://raw.githubusercontent.com/denoland/deno/v2.9.8/LICENSE.md",
+      "version": "2.9.9",
+      "url": "https://raw.githubusercontent.com/denoland/deno/v2.9.9/LICENSE.md",
       "sha256": "f62497fffecc0852960c8d3e6934b9db86d16396e9b604072e923892cae3a588"
     }
   }
